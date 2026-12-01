@@ -20,6 +20,7 @@ class Parse(HTMLParser):
   if tag=='link' and a.get('rel') in ['stylesheet','icon','preload']:self.assets.append(a['href'])
   if tag=='html':self.lang=a.get('lang')
   if tag=='h1':self.h1+=1
+FRIENDLY_ROUTES={path:root/(path.lstrip('/')+'.html') for path in ["/comandos","/en/guides/disk-full","/en/guides/printer-not-printing","/en/guides/school-pc-preparation","/en/guides/slow-startup","/en/guides/wifi-no-internet","/guias/arranque-lento","/guias/disco-cheio","/guias/impressora-nao-imprime","/guias/preparar-pc-escolar","/guias/wifi-sem-internet"]}
 pages=[root/'index.html',root/'en/index.html',root/'comandos.html',*root.glob('guias/*.html'),*root.glob('en/guides/*.html')];errors=[];parsed={}
 for p in pages:
  d=Parse();d.feed(p.read_text(encoding="utf-8"));parsed[p]=d
@@ -34,10 +35,19 @@ for p,d in parsed.items():
   if u.scheme or u.netloc:continue
   path=u.path
   target=(root/path.lstrip('/')) if path.startswith('/') else p.parent/path
+  if path in FRIENDLY_ROUTES:target=FRIENDLY_ROUTES[path]
   if not path:target=p
   if target.is_dir():target/= 'index.html'
   if not target.exists():errors.append(f'Missing link {link} from {p.name}')
   if u.fragment and target in parsed and unquote(u.fragment) not in parsed[target].ids:errors.append(f'Missing anchor {link}')
+for route,target in FRIENDLY_ROUTES.items():
+ assert target.is_file(),route
+ html=target.read_text(encoding='utf-8')
+ assert f'https://speeddisc.danielpro.dev{route}' in html,route
+ assert not any(link.startswith(tuple(r+'.html' for r in FRIENDLY_ROUTES)) for link in parsed[target].links),route
+assert all('.html' not in link for page in parsed.values() for link in page.links if any(link.startswith(route) for route in FRIENDLY_ROUTES))
+sitemap=(root/'sitemap.xml').read_text(encoding='utf-8')
+assert all(f'<loc>https://speeddisc.danielpro.dev{r}</loc>' in sitemap and f'{r}.html</loc>' not in sitemap for r in FRIENDLY_ROUTES)
 build=ast.parse((root/'_source/build.py').read_text(encoding='utf-8'))
 def setting(name):
  return next(ast.literal_eval(n.value) for n in build.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in n.targets))
