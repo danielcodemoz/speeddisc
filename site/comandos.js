@@ -264,7 +264,7 @@ function refreshLanguage() {
   const home = lang === 'en' ? '/en/' : '/';
   document.querySelectorAll('[data-cmd-home]').forEach(el => { el.href = home; });
   document.querySelectorAll('[data-cmd-guides]').forEach(el => { el.href = home + '#guias'; });
-  document.querySelector('.cmd-nav [aria-current]').href = '/comandos.html?lang=' + lang;
+  document.querySelector('.cmd-nav [aria-current]').href = '/comandos?lang=' + lang;
   search.placeholder = dict.placeholder;
   menu.setAttribute('aria-label',dict.menu);
   filters.replaceChildren(...Object.entries(categories).map(([key,category]) => {
