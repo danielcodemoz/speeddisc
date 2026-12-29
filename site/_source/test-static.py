@@ -72,6 +72,12 @@ for p in [root/'index.html',root/'en/index.html']:
   assert '.tar.gz' in homepage
  for disclosure in (('Windows GUI (teste)','Consola estável v0.4.0','Windows GUI: versão de teste.','TXT ou PDF') if pt else ('Windows GUI preview','Stable console v0.4.0','Windows GUI: preview.','TXT or PDF')):
   assert disclosure in homepage,disclosure
+ assert 'id="codigo-aberto"' in homepage and 'id="oss-title"' in homepage
+ assert 'https://github.com/danielcodemoz/speeddisc"' in homepage
+ assert ('100% Open Source (Licença MIT)' in homepage and 'código aberto' in homepage and 'actualizar o projecto' in homepage) if pt else ('100% Open Source (MIT License)' in homepage)
+ assert 'apoiar.js' in homepage and 'data-apoiar-open' in homepage
+ if pt:
+  assert 'win-guide.js' in homepage and 'Content-Security-Policy' in homepage
 for filename, expected in json.loads((root/'_source/legacy-sha256.json').read_text(encoding="utf-8")).items():
  assert hashlib.sha256((root/filename).read_bytes()).hexdigest()==expected,filename
 commands=[json.loads(value) for value in re.findall(r'\bcmd:\s*("(?:\\.|[^"\\])*")',(root/'comandos.js').read_text(encoding="utf-8"))]

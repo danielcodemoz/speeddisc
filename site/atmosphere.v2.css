@@ -105,6 +105,32 @@ html[data-theme=dark]{
   .card-number{background:var(--surface);border:1px solid var(--stroke);padding:5px 8px;border-radius:8px}
   @media(max-width:540px){.card-art svg{width:92px;height:92px}}
 }
+.oss-hero-link{
+  display:inline-flex;align-items:center;gap:8px;width:fit-content;max-width:100%;
+  margin:0 0 18px;padding:7px 13px;border:1px solid var(--line);border-radius:999px;
+  background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:600;
+  letter-spacing:.03em;text-decoration:none;line-height:1.3
+}
+.oss-hero-link svg{width:14px;height:14px}
+.oss-hero-link:hover{border-color:var(--accent)}
+.oss-banner{padding-top:8px;padding-bottom:28px}
+.oss-banner-inner{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px 28px;align-items:center;
+  padding:clamp(20px,3vw,32px);border:1px solid var(--line);border-radius:var(--radius);
+  background:linear-gradient(117deg,var(--accent-soft),var(--surface));box-shadow:var(--shadow)
+}
+.oss-banner .eyebrow{margin-bottom:12px}
+.oss-banner h2{font-size:clamp(22px,2.5vw,34px);max-width:22ch}
+.oss-banner p{margin:12px 0 0;max-width:62ch}
+.oss-banner .button{white-space:nowrap;min-height:44px}
+.oss-banner .button svg{width:16px;height:16px}
+@media(max-width:760px){
+  .oss-banner{padding-top:0;padding-bottom:18px}
+  .oss-banner-inner{grid-template-columns:minmax(0,1fr)}
+  .oss-banner h2{max-width:none}
+  .oss-banner .button{width:100%;white-space:normal;text-align:center}
+}
 @media print {
   html[data-theme=dark]{color-scheme:light;--bg:#fff;--surface:#fff;--ink:#192638;--muted:#4d5e71;--line:#dbe1ec;--accent:#126b63;--accent-soft:#e5f1eb}
+  .oss-hero-link,.oss-banner{display:none!important}
 }
