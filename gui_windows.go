@@ -19,7 +19,7 @@ import (
 )
 
 // The native window owns all controls and results. Workers notify it with a
-// message; they never touch controls, and no browser or network is involved.
+// message; they never touch controls, and only a user-requested update check contacts GitHub.
 var (
 	dUser   = windows.NewLazySystemDLL("user32.dll")
 	dGDI    = windows.NewLazySystemDLL("gdi32.dll")
@@ -978,8 +978,18 @@ func deskProc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		return dDefault(hwnd, msg, w, l)
 	}
 	switch msg {
+	case 0x112: // WM_SYSCOMMAND
+		if w&0xfff0 == updateCommand {
+			s.requestUpdate()
+			return 0
+		}
+		return dDefault(hwnd, msg, w, l)
+	case updateEvent:
+		s.updateResult()
+		return 0
 	case 1: // WM_CREATE
 		s.win = hwnd
+		s.updateMenu()
 		if p := dUser.NewProc("GetDpiForWindow"); p.Find() == nil {
 			v, _, _ := p.Call(hwnd)
 			if v > 0 {
