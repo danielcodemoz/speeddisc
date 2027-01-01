@@ -14,11 +14,11 @@ InstallDir "$LOCALAPPDATA\Programs\SpeedDisc Focus"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "DanielPro | SpeedDisc"
-VIProductVersion "0.2.0.0"
+VIProductVersion "0.2.0.2"
 VIAddVersionKey /LANG=1033 "ProductName" "SpeedDisc Focus"
 VIAddVersionKey /LANG=1033 "FileDescription" "SpeedDisc Focus Setup"
 VIAddVersionKey /LANG=1033 "CompanyName" "DanielPro"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.2.0 RC1"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.2.0 RC2"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "DanielPro"
 !define MUI_ICON "${PAYLOAD}\speeddisc.ico"
 !define MUI_UNICON "${PAYLOAD}\speeddisc.ico"
@@ -69,9 +69,22 @@ FunctionEnd
 Section "SpeedDisc Focus (required)" Core
   SectionIn RO
   Call CheckDir
+  ; Do not replace an active executable. Check open/mapped files before writes.
+  ; No process is stopped automatically.
+  !macro RejectLocked NAME
+    IfFileExists "$INSTDIR\${NAME}" 0 +6
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${NAME}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p.r0'
+    IntCmp $0 -1 0 +3 +3
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Feche o SpeedDisc e as ferramentas antes de actualizar. / Close SpeedDisc and tool windows before updating."
+    Abort
+    System::Call 'kernel32::CloseHandle(p r0)'
+  !macroend
+  !insertmacro RejectLocked "SpeedDisc-Bambo.exe"
+  !insertmacro RejectLocked "SpeedDisc-GUI.exe"
   SetOutPath "$INSTDIR"
   File "${PAYLOAD}\SpeedDisc-Bambo.exe"
   File "${PAYLOAD}\SpeedDisc-GUI.exe"
+  File "${PAYLOAD}\SpeedDisc-Focus-Update.exe"
   File "${PAYLOAD}\bamboo.dll"
   File "${PAYLOAD}\dxcompiler.dll"
   File "${PAYLOAD}\dxil.dll"
@@ -90,13 +103,13 @@ Section "SpeedDisc Focus (required)" Core
   File "${PAYLOAD}\speeddisc-logo.png"
   File "${PAYLOAD}\speeddisc.ico"
   FileOpen $0 "$INSTDIR\speeddisc-focus.install" w
-  FileWrite $0 "SpeedDisc Focus 0.2.0 RC1"
+  FileWrite $0 "SpeedDisc Focus 0.2.0 RC2"
   FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ${If} $Qa == "0"
     WriteRegStr HKCU "Software\DanielPro\SpeedDiscFocus" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayName" "SpeedDisc Focus"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.2.0 RC1"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.2.0 RC2"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "Publisher" "DanielPro"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayIcon" "$INSTDIR\speeddisc.ico"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
@@ -121,6 +134,7 @@ Section "Uninstall"
   ${EndIf}
   Delete "$INSTDIR\SpeedDisc-Bambo.exe"
   Delete "$INSTDIR\SpeedDisc-GUI.exe"
+  Delete "$INSTDIR\SpeedDisc-Focus-Update.exe"
   Delete "$INSTDIR\bamboo.dll"
   Delete "$INSTDIR\dxcompiler.dll"
   Delete "$INSTDIR\dxil.dll"

@@ -1,22 +1,44 @@
 from pathlib import Path
-from PIL import Image, ImageDraw
-import sys
+from PIL import Image, ImageDraw, ImageFont
+import math, os, sys
 
 out = Path(sys.argv[1])
-logo = Image.open(out / "speeddisc-logo.png").convert("RGBA")
-def draw_panel(width, height, name, size, bg, accent):
-    im = Image.new("RGB", (width, height), bg)
-    draw = ImageDraw.Draw(im)
-    # Native Setup art: use the actual SpeedDisc logo and Focus palette.
-    for y in range(height):
-        frac = y / max(1,height-1)
-        c = tuple(round(bg[i]*(1-frac)+accent[i]*frac) for i in range(3))
-        draw.line((0,y,width,y),fill=c)
-    draw.arc((-width*.75, height*.42, width*1.4, height*1.42),0,360,fill=(194,139,57),width=2)
-    draw.arc((-width*.62, height*.47, width*1.26, height*1.35),0,360,fill=(221,207,174),width=1)
-    image = logo.copy()
-    image.thumbnail(size,Image.Resampling.LANCZOS)
-    im.paste(image, ((width-image.width)//2,(height-image.height)//3), image)
-    im.save(out/name,format="BMP")
-draw_panel(164,314,"setup-welcome.bmp",(110,110),(16,56,45),(38,87,62))
-draw_panel(150,57,"setup-header.bmp",(49,49),(245,241,233),(223,234,218))
+# Use the highest-resolution image contained in the genuine Windows icon.
+ico = Image.open(out / "speeddisc.ico")
+logo = ico.ico.getimage(max(ico.ico.sizes())).convert("RGBA")
+S = 4
+def font(size, bold=False):
+    name = "seguisb.ttf" if bold else "segoeui.ttf"
+    file = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts" / name
+    return ImageFont.truetype(str(file), size*S) if file.exists() else ImageFont.load_default(size=size*S)
+def centered(draw, pos, text, size, colour, bold=False):
+    draw.text((pos[0]*S,pos[1]*S),text,font=font(size,bold),fill=colour,anchor="mm")
+def panel(width,height,name,header=False):
+    im=Image.new("RGB",(width*S,height*S))
+    d=ImageDraw.Draw(im)
+    c1=(13,52,42) if not header else (247,244,235)
+    c2=(28,103,78) if not header else (220,232,210)
+    for y in range(height*S):
+        t=y/max(1,height*S-1);c=tuple(round(a+(b-a)*t) for a,b in zip(c1,c2))
+        d.line((0,y,width*S,y),fill=c)
+    if not header:
+        for i in range(4):
+            cx,cy=width*.54,height*.84
+            rad=55+18*i
+            box=((cx-rad)*S,(cy-rad)*S,(cx+rad)*S,(cy+rad)*S)
+            d.arc(box,195,345,fill=(183,149,82) if i%2==0 else (119,171,145),width=S)
+        d.rounded_rectangle((21*S,40*S,143*S,162*S),radius=24*S,fill=(232,236,220))
+        size=94*S; l=logo.resize((size,size),Image.Resampling.LANCZOS); im.paste(l,((width*S-size)//2,54*S),l)
+        centered(d,(82,189),"SpeedDisc",18,(246,246,232),True)
+        centered(d,(82,211),"FOCUS",11,(225,204,145),True)
+        centered(d,(82,285),"DANIELPRO",9,(238,238,219),True)
+    else:
+        for i in range(3):
+            x=104+10*i;d.arc(((x-48)*S,-20*S,(x+48)*S,76*S),65,245,fill=(186,201,166),width=S)
+        size=46*S;l=logo.resize((size,size),Image.Resampling.LANCZOS);im.paste(l,(97*S,5*S),l)
+        d.rounded_rectangle((7*S,25*S,61*S,30*S),radius=2*S,fill=(20,84,62))
+        d.rounded_rectangle((7*S,34*S,45*S,37*S),radius=2*S,fill=(174,132,66))
+    # MUI's fixed bitmap sizes: supersample so native NSIS art is crisp.
+    im.resize((width,height),Image.Resampling.LANCZOS).save(out/name,"BMP")
+panel(164,314,"setup-welcome.bmp")
+panel(150,57,"setup-header.bmp",True)

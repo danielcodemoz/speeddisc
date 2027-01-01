@@ -13,15 +13,17 @@ maintenance commands in the graphics framework.
 The BamboUI Windows x64 SDK v0.0.2 ZIP digest is
 26aa99f668497c1d14546ed54bb65925bc3901f4523535cc271c1d03fbad3451.
 Use x64 MSVC developer PowerShell, Go (go.mod minimum), Python and NSIS 3.
-Run the standard Go GUI builder, then place its output alongside BamboUI.
+The Focus RC2 revision uses compact icon buttons, click-to-review packages, Settings, About, Troubleshoot and optional background health alerts. Health checks do not modify Windows; update checks use the official GitHub release channel only and require explicit consent before download and normal installer launch. The updater offers only strictly newer official Focus stable tags. There is no autostart, silent install or telemetry. Use the standard Go GUI builder and the separate Focus updater builder.
 
 ```powershell
 go test -tags speeddiscgui ./...
 go test ./...
 .\experimental\bamboui\build-win.ps1 -Sdk <verified-sdk> -Output <new-output-folder>
 python scripts/build-gui.py --output <new-output-folder>/SpeedDisc-GUI.exe
+go test ./cmd/speeddisc-focus-update
+go build -trimpath -ldflags '-H=windowsgui -s -w' -o <new-output-folder>/SpeedDisc-Focus-Update.exe ./cmd/speeddisc-focus-update
 python experimental/bamboui/setup-artwork.py <new-output-folder>
-python experimental/bamboui/stage-runtime.py --payload <new-output-folder> --runtime-dir <verified-runtime-directory>
+python experimental/bamboui/stage-runtime.py --payload <new-output-folder> --runtime-dir <verified-runtime-directory> --enhanced
 makensis /DPAYLOAD=<new-output-folder> /DOUTPUT=<new-output-file.exe> experimental/bamboui/setup.nsi
 ```
 
@@ -32,7 +34,7 @@ exact observed RC2 bytes, hashes, versions and provenance clues. Obtain or
 verify these from authorised redistributable distributions; the earlier
 producer's local matches are not proof of redistribution clearance. The helper
 checks all eleven sources and existing destinations before copying only absent
-files, validates pinned inputs and reports all 21 actual payload hashes. Use
+files, validates pinned inputs and reports all 22 actual enhanced payload hashes (21 for the previous RC2 snapshot). Use
 `--payload <existing-payload> --exact-rc2 --setup <existing-setup>` without
 `--runtime-dir` to verify the unchanged private candidate without writes.
 Changes to compiler versions, libraries, notices, binaries or README require a
@@ -52,3 +54,6 @@ uninstallation, read-only inspection, synthetic clean/report regression,
 standard-user confirmation and explicit UAC on a disposable Windows machine
 before a stable release. GPU/DPI compatibility and all modifying operations
 require further acceptance. Do not describe a release candidate as fully certified.
+
+### Focus UI and QA
+`--qa-ui` opens the new UI without reading/writing preferences, scheduling background checks or sending monitor alerts. `--render path.ppm width height light pt zoomMode page` also does not start background workers. Pages 0–6 are Home, Packages, Cleanup, Diagnostics, Advanced, Settings and About. Health and updater settings are saved only after a user changes a setting. The installer refuses locked Focus/review executable files before replacement; confirm this and the ordinary per-user setup in disposable Windows before distribution. Keep the previous exact candidate inventory unchanged; the enhanced build requires a fresh digest and acceptance.
