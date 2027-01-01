@@ -1,0 +1,44 @@
+name: SpeedDisc Focus Windows verification
+on:
+  pull_request:
+    paths:
+      - 'experimental/bamboui/**'
+      - '**/*.go'
+      - 'scripts/verify-focus.ps1'
+      - '.github/workflows/focus-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focus:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Prepare Windows build tools
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: Pillow==11.3.0
+          if ($LASTEXITCODE) { exit 1 }
+          if (!(Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+            choco install nsis -y --no-progress
+          }
+      - name: Test launch policy, compile application and verify isolated upgrade
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64 || exit /b 1
+          pwsh -NoProfile -File scripts\verify-focus.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: SpeedDisc-0.3.2-Windows-x64
+          path: ${{ runner.temp }}/sd-focus/verified/
+          retention-days: 30
+          if-no-files-found: error

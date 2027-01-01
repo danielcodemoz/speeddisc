@@ -1,13 +1,19 @@
 #pragma once
 // SpeedDisc local launch policy. An implicit activation can ONLY start the
-// listed inspection or read-only startup enumeration. Privileged actions are
+// listed inspection, size estimate or read-only startup enumeration. Privileged actions are
 // reviewed explicitly, never authorized by a command-line selection.
 namespace focus_launch {
-enum class AutoAction { None, Inspection, StartupList };
+enum class AutoAction { None, Inspection, StartupList, Estimate };
 enum class ReviewAction { Invalid, Wait, NeedConfirmation, NeedAdministrator,
                           Inspection, StartupList, ConfirmedChange, DeniedQA };
 constexpr bool valid(int id) { return id>=1 && id<=19; }
 constexpr bool inspection(int id) { return id==3 || id==15 || id==17; }
+constexpr bool estimate(int id) {
+    switch(id){
+        case 1: case 2: case 4: case 5: case 6: case 7: case 8: case 10: case 18: return true;
+        default:return false;
+    }
+}
 constexpr bool startup(int id) { return id==14; }
 constexpr bool mutates(int id,bool selectedStartup=false) {
     return valid(id) && !inspection(id) && (!startup(id)||selectedStartup);
@@ -17,6 +23,7 @@ constexpr bool requiresAdmin(int id,bool selectedStartup=false) {
 }
 constexpr AutoAction autoAction(int id,bool userGesture) {
     if(!userGesture) return AutoAction::None;
+    if(estimate(id))return AutoAction::Estimate;
     if(inspection(id))return AutoAction::Inspection;
     if(startup(id))return AutoAction::StartupList;
     return AutoAction::None;

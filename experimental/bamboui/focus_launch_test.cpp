@@ -7,6 +7,7 @@ int main(){
         const auto action=autoAction(id,true);
         if(id==3||id==15||id==17)assert(action==AutoAction::Inspection);
         else if(id==14)assert(action==AutoAction::StartupList);
+        else if(id==1||id==2||id==4||id==5||id==6||id==7||id==8||id==10||id==18)assert(action==AutoAction::Estimate&&mutates(id));
         else assert(action==AutoAction::None);
         assert(autoAction(id,false)==AutoAction::None); // argv/preselection
     }
@@ -32,7 +33,9 @@ int main(){
     }
     PendingReadOnly q;
     q.request(3,false);assert(!q.pending());
-    q.request(5);assert(!q.pending());
+    q.request(5);assert(q.pending());
+    assert(q.take(5,true,true,true,false,false)==AutoAction::Estimate&&!q.pending());
+    q.request(11);assert(!q.pending());
     q.request(3);assert(q.pending()&&q.tool()==3);
     assert(q.take(3,true,true,false,false,false)==AutoAction::None&&q.pending());
     assert(q.take(3,true,true,true,false,false)==AutoAction::Inspection&&!q.pending());

@@ -262,7 +262,7 @@ inline void apply(Snapshot& state,const Value& v){
     }else{
         if(!state.ready&&event!="bye")invalid();
         if(event=="progress"){
-            if((state.pendingAction!="run"&&state.pendingAction!="storage")||!state.busy)invalid();
+            if((state.pendingAction!="run"&&state.pendingAction!="preview"&&state.pendingAction!="storage")||!state.busy)invalid();
             Progress next;
             next.step=limitedInt(v,"step",0,100000);
             next.total=limitedInt(v,"total",0,100000);
@@ -278,7 +278,7 @@ inline void apply(Snapshot& state,const Value& v){
             }
             state.progress=std::move(next);
         }else if(event=="result"){
-            if(state.pendingAction!="run"||!state.busy)invalid();
+            if((state.pendingAction!="run"&&state.pendingAction!="preview")||!state.busy)invalid();
             Result r;r.available=true;r.title=str(v,"title",true);r.status=str(v,"status",true);
             r.lang=str(v,"lang");r.started=str(v,"started");r.durationMS=nonnegative(v,"durationMS");
             r.rowsOmitted=nonnegative(v,"rowsOmitted");
@@ -442,7 +442,7 @@ class Client {
         if(!state_.connected||!state_.ready||state_.busy||closing_||!pending_.empty())return false;
         state_.errorMessage.clear();state_.errorCode.clear();state_.outcomeUnknown=false;
         state_.pendingAction=std::move(action);state_.busy=true;
-        if(state_.pendingAction=="run"){
+        if(state_.pendingAction=="run"||state_.pendingAction=="preview"){
             state_.progress={};state_.progressLog.clear();state_.result={};state_.exportResult={};
         }else if(state_.pendingAction=="startup"){
             state_.startupAvailable=false;state_.startupItems.clear();state_.warnings.clear();state_.itemsOmitted=0;state_.warningsOmitted=0;
@@ -585,6 +585,10 @@ public:
     bool catalog(std::string_view lang){
         if(!detail::language(lang))return false;
         return queue("catalog","{\"action\":\"catalog\",\"lang\":"+detail::quote(lang)+"}");
+    }
+    bool preview(int id,std::string_view lang){
+        if(!detail::language(lang))return false;
+        return queue("preview","{\"action\":\"preview\",\"id\":"+detail::quote(std::to_string(id))+",\"lang\":"+detail::quote(lang)+"}");
     }
     bool startup(std::string_view lang){
         if(!detail::language(lang))return false;
