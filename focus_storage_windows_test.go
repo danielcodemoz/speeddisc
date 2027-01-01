@@ -8,8 +8,42 @@ import (
 	"time"
 )
 
+// The Windows CI TEMP directory normally lives under AppData, an intentionally
+// blocked scanner root. Create only synthetic test data in the checkout instead.
+func focusStorageFixture(t *testing.T) string {
+	t.Helper()
+	base, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(base, "speeddisc-qa-storage-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Errorf("remove synthetic fixture: %v", err)
+		}
+	})
+	if _, err := focusStorageRoot(root); err != nil {
+		t.Fatalf("test checkout does not provide an eligible synthetic fixture: %v", err)
+	}
+	return root
+}
+
+func TestFocusStorageProtectedAncestor(t *testing.T) {
+	root := focusStorageFixture(t)
+	protected := filepath.Join(root, "AppData", "Synthetic")
+	if err := os.MkdirAll(protected, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := focusStorageScan(protected, nil); err == nil {
+		t.Fatal("protected ancestor accepted")
+	}
+}
+
 func TestFocusStorageSynthetic(t *testing.T) {
-	root := t.TempDir()
+	root := focusStorageFixture(t)
 	write := func(name, body string) {
 		t.Helper()
 		if e := os.WriteFile(filepath.Join(root, name), []byte(body), 0600); e != nil {
@@ -43,7 +77,7 @@ func TestFocusStorageSynthetic(t *testing.T) {
 	}
 }
 func TestFocusStorageLimits(t *testing.T) {
-	root := t.TempDir()
+	root := focusStorageFixture(t)
 	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
 		if e := os.WriteFile(filepath.Join(root, name), []byte("same"), 0600); e != nil {
 			t.Fatal(e)
@@ -64,7 +98,7 @@ func TestFocusStorageLimits(t *testing.T) {
 	}
 }
 func TestFocusStorageLinks(t *testing.T) {
-	root := t.TempDir()
+	root := focusStorageFixture(t)
 	if e := os.WriteFile(filepath.Join(root, "a.txt"), []byte("same"), 0600); e != nil {
 		t.Fatal(e)
 	}
