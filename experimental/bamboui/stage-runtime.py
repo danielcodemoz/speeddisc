@@ -47,7 +47,7 @@ def run(args, manifest):
         if not path.stat().st_size:
             raise ValueError(f"empty payload file: {path.name}")
         results.append({"name": path.name, "bytes": path.stat().st_size, "sha256": actual})
-    if getattr(args, "enhanced", False):
+    if getattr(args, "enhanced", False) and "SpeedDisc-Focus-Update.exe" not in records:
         if args.exact_rc2:
             raise ValueError("enhanced payload is a new candidate, not exact RC2 snapshot")
         updater = payload / "SpeedDisc-Focus-Update.exe"
@@ -66,11 +66,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--payload", type=Path, required=True)
     parser.add_argument("--runtime-dir", type=Path, help="separate verified folder containing all eleven runtime/notice files")
-    parser.add_argument("--exact-rc2", action="store_true", help="require every byte digest from the observed RC2 payload")
+    parser.add_argument("--exact", "--exact-rc2", dest="exact_rc2", action="store_true", help="require every byte digest from the chosen producer manifest")
+    parser.add_argument("--manifest", type=Path, default=Path(__file__).with_name("payload-rc2.json"), help="chosen producer payload manifest")
     parser.add_argument("--enhanced", action="store_true", help="require the new Focus updater helper")
     parser.add_argument("--setup", type=Path, help="optional setup file to hash (exact digest required with --exact-rc2)")
     args = parser.parse_args()
-    manifest = json.loads(Path(__file__).with_name("payload-rc2.json").read_text(encoding="utf-8"))
+    manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     try:
         print(json.dumps(run(args, manifest), indent=2))
     except (OSError, ValueError) as exc:
