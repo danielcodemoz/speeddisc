@@ -1,0 +1,61 @@
+name: SpeedDisc distribution smoke
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/distribution-smoke.yml'
+      - 'experimental/bamboui/payload-release-0.3.1.json'
+permissions:
+  contents: read
+jobs:
+  setup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-2022
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - name: Verify and exercise distribution in disposable Windows
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $m = Get-Content experimental/bamboui/payload-release-0.3.1.json -Raw | ConvertFrom-Json
+          $test = Join-Path $env:RUNNER_TEMP 'speeddisc-distribution'
+          New-Item -ItemType Directory -Path $test | Out-Null
+          gh release download windows-focus-v0.3.1 --repo danielcodemoz/speeddisc --pattern SpeedDisc-Setup-Focus.exe --dir $test
+          if ($LASTEXITCODE -ne 0) { throw 'Draft asset unavailable to read-only runner' }
+          $setup = Join-Path $test $m.candidate.name
+          if ((Get-Item $setup).Length -ne $m.candidate.bytes -or (Get-FileHash $setup).Hash.ToLower() -ne $m.candidate.sha256) { throw 'Installer digest mismatch' }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\SpeedDisc'
+          $reg = 'HKCU:\Software\DanielPro\SpeedDiscFocus'
+          $unreg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus'
+          if ((Test-Path $app) -or (Test-Path $reg) -or (Test-Path $unreg)) { throw 'Runner not clean' }
+          function Install {
+            $p = Start-Process $setup -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw 'Installer failed' }
+          }
+          function Check {
+            foreach ($f in $m.payload) {
+              if ($f.name -like 'setup-*.bmp') { continue }
+              $path = Join-Path $app $f.name
+              if ((Get-Item $path).Length -ne $f.bytes -or (Get-FileHash $path).Hash.ToLower() -ne $f.sha256) { throw "Payload mismatch: $($f.name)" }
+            }
+            if ((Get-ItemProperty $reg).InstallDir -ne $app -or (Get-ItemProperty $unreg).DisplayVersion -ne '0.3.1') { throw 'Registry metadata mismatch' }
+            $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'SpeedDisc.lnk'
+            if (!(Test-Path $shortcut)) { throw 'Start Menu shortcut missing' }
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut).TargetPath
+            if ($target -ne (Join-Path $app 'SpeedDisc-Bambo.exe')) { throw 'Shortcut mismatch' }
+          }
+          Install
+          Check
+          $marker = Join-Path $app 'qa-user-note.txt'
+          Set-Content -LiteralPath $marker -Value 'Preserve this synthetic user file'
+          Install
+          Check
+          if (!(Test-Path $marker)) { throw 'Upgrade removed synthetic user file' }
+          $p = Start-Process (Join-Path $app 'Uninstall.exe') -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Test-Path $reg) -or (Test-Path $unreg)) { throw 'Uninstall metadata remains' }
+          if (!(Test-Path $marker) -or (Test-Path (Join-Path $app 'SpeedDisc-Bambo.exe'))) { throw 'Uninstall preservation check failed' }
+          Write-Host 'Exact setup, normal registration, Start Menu shortcut, reinstall and uninstall preservation passed. No system maintenance executed.'\n
