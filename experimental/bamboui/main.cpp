@@ -60,7 +60,7 @@ focus_worker::Client worker;
 focus_worker::Snapshot workerState;
 focus_history::Store history;
 std::uint64_t cachedRevision=~std::uint64_t(0);
-std::string recordedRun;
+int pendingRunTool=0;
 std::set<std::string> selectedStartup;
 bool winsock=false, pollScheduled=false, initUI=false, readyRequested=false, showResult=false,showStartup=false;
 int qaRun=0;
@@ -204,7 +204,7 @@ void measure() {
     }
 #endif
 }
-bool busy(){return worker.snapshot().busy;}
+bool busy(){return worker.snapshot().busy||pendingRunTool!=0;}
 void ensureWorker(){
     if(m.offscreen)return;
     auto state=worker.snapshot();
@@ -298,20 +298,24 @@ void syncWorker(Ui& ui){
     if(m.offscreen)return;
     if(worker.revision()!=cachedRevision){
         workerState=worker.snapshot();cachedRevision=workerState.revision;
-        if(workerState.lastEvent=="result"&&workerState.result.available){
+        // Keep the original tool identity until the UI consumes its terminal event.
+        // A fast result followed by navigation must never be attributed to another tool.
+        if(pendingRunTool!=0&&workerState.lastEvent=="result"&&workerState.result.available){
+            const int completedTool=pendingRunTool;
+            pendingRunTool=0;
             auto& r=workerState.result;
-            std::string signature=r.started+"|"+r.title+"|"+std::to_string(r.durationMS);
-            if(signature!=recordedRun){
-                recordedRun=signature;showResult=true;
-                int status=(r.status=="Concluído"||r.status=="Completed")?0:(r.status=="Concluído com ressalvas"||r.status=="Completed with issues")?1:(r.status=="Falhou"||r.status=="Failed")?2:3;
-                if(!history.append({focus_history::now(),m.selected,status,r.durationMS,r.bytesFreed}))engineStatus=tr("Não foi possível guardar o histórico local.","Could not save local history.");
-            }
+            showResult=(m.category==7&&m.selected==completedTool);
+            int status=(r.status=="Concluído"||r.status=="Completed")?0:(r.status=="Concluído com ressalvas"||r.status=="Completed with issues")?1:(r.status=="Falhou"||r.status=="Failed")?2:3;
+            if(!history.append({focus_history::now(),completedTool,status,r.durationMS,r.bytesFreed}))engineStatus=tr("Não foi possível guardar o histórico local.","Could not save local history.");
+        }else if(pendingRunTool!=0&&!workerState.busy&&workerState.lastEvent=="error"){
+            // The worker did not deliver a result; never invent a completed record.
+            pendingRunTool=0;
         }
         if(workerState.lastEvent=="startup"&&workerState.startupAvailable&&m.selected==14)showStartup=true;
     }
     // UI-thread timer, only while worker is active/starting; no worker thread paints UI.
-    if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if(id==3||id==15||id==17)worker.run(id,lang(),false);}
-    if(!pollScheduled&&(workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
+    if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if((id==3||id==15||id==17)&&worker.run(id,lang(),false))pendingRunTool=id;}
+    if(!pollScheduled&&(pendingRunTool!=0||workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
         pollScheduled=true;ui.schedule_after(.20f,[&ui]{pollScheduled=false;ui.request_repaint();});
     }
 }
@@ -323,7 +327,7 @@ void triggerRun(Ui& ui){
     std::vector<std::string> ids(selectedStartup.begin(),selectedStartup.end());
     if(t.id==14&&ids.empty()){showStartup=false;if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
     if(worker.run(std::to_string(t.id),lang(),isMutation(t),winsock&&t.id==19,t.id==14?ids:std::vector<std::string>{})){
-        m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
+        pendingRunTool=t.id;m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
     }else engineStatus=tr("Não foi possível iniciar. Verifique o estado do motor.","Could not start. Check engine status.");
 }
 void saveResult(const char* fmt){
@@ -414,7 +418,7 @@ Element selectCard(Ui& ui,const Palette& p,const Tool& t,float h,float width){
     card.child(label(shortDescription(t.id),16,p.dim).w(pct(100)));
     card.child(spacer());
     card.child(row().items_center().justify_between().child(label(tr("Abrir","Open"),16,p.accent,700)).child(icon(actionIcon(0),iconColor(),20)));
-    activate(card,ui,"tool-"+std::to_string(t.id),[id=t.id]{m.selected=id;m.simulated=false;engineStatus.clear();openTool(id,m.en,m.light);});
+    activate(card,ui,"tool-"+std::to_string(t.id),[id=t.id]{if(openTool(id,m.en,m.light))m.simulated=false;});
     card.shadow_hover(ShadowLayer{0,S(3),S(7),0,p.line}).transition("box-shadow 150ms ease-out").layout_transition("tool-layout-"+std::to_string(t.id),160.0);
     return card;
 }
@@ -433,7 +437,7 @@ Element findingCard(Ui& ui,const Palette& p,const focus_health::Finding& f,int i
     head.child(label(m.en?f.en_title:f.pt_title,17,p.ink,730).grow().min_w(L(0)));
     box.child(head).child(label(m.en?f.en_detail:f.pt_detail,15,p.dim));
     box.child(label(f.severity==0?tr("Indicador normal","Indicator within range"):f.severity==1?tr("Atenção","Attention"):f.severity==2?tr("Prioridade","Priority"):tr("Não verificado","Not verified"),14,accent,700));
-    if(f.tool>0&&alert) box.child(chip(ui,p,"finding-"+std::to_string(index),tr("Rever solução","Review solution"),actionIcon(0),[id=f.tool]{m.selected=id;openTool(id,m.en,m.light);}).w(L(165)));
+    if(f.tool>0&&alert) box.child(chip(ui,p,"finding-"+std::to_string(index),tr("Rever solução","Review solution"),actionIcon(0),[id=f.tool]{openTool(id,m.en,m.light);}).w(L(165)));
     return box;
 }
 Element settingRow(Ui& ui,const Palette& p,std::string titleText,std::string description,std::string key,std::string value,const char* glyph,std::function<void()> action,bool primary=false){
