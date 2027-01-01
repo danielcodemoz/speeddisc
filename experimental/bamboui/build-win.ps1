@@ -1,0 +1,20 @@
+param([Parameter(Mandatory=$true)][string]$Sdk, [Parameter(Mandatory=$true)][string]$Output)
+$ErrorActionPreference = 'Stop'
+# Run in x64 Native Tools Command Prompt / Developer PowerShell. Does not install tools.
+$Sdk = (Resolve-Path $Sdk).Path
+$Output = [IO.Path]::GetFullPath($Output)
+if (Test-Path $Output) { throw 'Output must be a new, dedicated folder.' }
+$cl = Get-Command cl.exe -ErrorAction Stop
+if (!(Test-Path (Join-Path $Sdk 'lib\bamboo.lib')) -or !(Test-Path (Join-Path $Sdk 'bin\bamboo.dll'))) { throw 'BamboUI Windows x64 SDK missing.' }
+New-Item -ItemType Directory -Path $Output | Out-Null
+Push-Location $Output
+try {
+    & $cl.Source /nologo /std:c++20 /EHsc /MD /O2 /utf-8 /DWIN32 /D_WINDOWS "/I$Sdk\include" "$PSScriptRoot\main.cpp" /link "/LIBPATH:$Sdk\lib" bamboo.lib /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup /OUT:SpeedDisc-Bambo.exe
+    if ($LASTEXITCODE -ne 0) { throw "Compilation failed ($LASTEXITCODE)" }
+    Copy-Item "$Sdk\bin\bamboo.dll" .
+    Copy-Item "$Sdk\LICENSE" 'BamboUI-LICENSE.txt'
+    Copy-Item "$PSScriptRoot\..\..\LICENSE" 'SpeedDisc-LICENSE.txt'
+    Copy-Item "$PSScriptRoot\README.md" 'LEIA-ME.md'
+    Remove-Item -LiteralPath 'main.obj' -ErrorAction SilentlyContinue
+    Get-FileHash -Algorithm SHA256 -LiteralPath 'SpeedDisc-Bambo.exe','bamboo.dll' | Format-Table -AutoSize
+} finally { Pop-Location }
