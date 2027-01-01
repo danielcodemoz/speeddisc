@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "description": "Observed private RC2 payload, not release certification. 19 installed items plus 2 installer bitmap resources.",
+  "candidate": {
+    "name": "SpeedDisc-Setup-Focus.exe",
+    "bytes": 25020597,
+    "sha256": "26677d9ac4223e73bed072f272b10aed65c772a5f421f19ba8e4e9f9a95e1cdf",
+    "source_commit": "3bfb2edc37d0b59b23a0be26465f86953d9df987"
+  },
+  "provenance": {
+    "sdk": {
+      "version": "BamboUI v0.0.2 Windows x64",
+      "archive_sha256": "26aa99f668497c1d14546ed54bb65925bc3901f4523535cc271c1d03fbad3451",
+      "source": "https://github.com/Scrakk-Team/bamboui/releases/tag/v0.0.2",
+      "notice": "BamboUI-LICENSE.txt; transitive dependencies remain to be audited."
+    },
+    "dxc": {
+      "version": "1.8.2502.11",
+      "source": "Observed matching Windows SDK Redist/D3D/x64 copies (Microsoft); verify SDK redistribution terms.",
+      "notice": "ThirdPartyNotices.txt (producer collected upstream DXC text; completeness to be verified)."
+    },
+    "crt": {
+      "version": "14.52.37029.0",
+      "source": "Observed matching Visual Studio 18 Community VC/Redist/MSVC/14.52.37025/x64/Microsoft.VC145.CRT copies; verify applicable redistribution terms.",
+      "notice": "Microsoft Visual Studio redistribution terms require confirmation; do not substitute System32 files."
+    },
+    "openssl": {
+      "version": "3.5.7",
+      "source": "Observed matching developer PHP 8.5.9 Windows x64 local distribution copies. Verify original vendor artifact/provenance and redistribution terms before publishing; do not treat matching local hashes as license clearance.",
+      "notice": "OpenSSL-LICENSE.txt; ThirdPartyNotices.txt."
+    },
+    "notices": {
+      "source": "Producer-assembled license bundle from upstream files, observed hash only; not verified complete."
+    }
+  },
+  "staging_groups": {
+    "dxc": [
+      "dxcompiler.dll",
+      "dxil.dll"
+    ],
+    "crt": [
+      "msvcp140.dll",
+      "msvcp140_1.dll",
+      "msvcp140_atomic_wait.dll",
+      "vcruntime140.dll",
+      "vcruntime140_1.dll"
+    ],
+    "openssl": [
+      "libcrypto-3-x64.dll",
+      "libssl-3-x64.dll"
+    ],
+    "notices": [
+      "OpenSSL-LICENSE.txt",
+      "ThirdPartyNotices.txt"
+    ]
+  },
+  "payload": [
+    {
+      "name": "bamboo.dll",
+      "bytes": 63327232,
+      "sha256": "ae0df1255f487c00bf8112a41a3a36bb13d95d3508a5e86a7f27f81f3fcc84b2",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "BamboUI-LICENSE.txt",
+      "bytes": 11558,
+      "sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "dxcompiler.dll",
+      "bytes": 14316920,
+      "sha256": "b855ee494c60a5dd0638d4574bc4d728c87fac5d415b9be3122058b5adefda77",
+      "version": "1.8.2502.11",
+      "stage": "dxc"
+    },
+    {
+      "name": "dxil.dll",
+      "bytes": 1509744,
+      "sha256": "2ae215743ca9c9c5ccfe4d53856e582c234a300a3186fc987c1d2bbe0738c50a",
+      "version": "1.8.2502.11",
+      "stage": "dxc"
+    },
+    {
+      "name": "LEIA-ME.md",
+      "bytes": 2447,
+      "sha256": "18932cacf0a8b62a9afbb6250b1e698f19a974cccf1cf5897527529ffd7d211f",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "libcrypto-3-x64.dll",
+      "bytes": 7266304,
+      "sha256": "4978b06f18c1d092e4f7c8c864cc814db2ff4535baa2de54937348ffe14aae5e",
+      "version": "3.5.7",
+      "stage": "openssl"
+    },
+    {
+      "name": "libssl-3-x64.dll",
+      "bytes": 1315840,
+      "sha256": "dd76bebb8a13731a1bd047232c77299e7fa1fe9c8ef6d1563ca059473088630a",
+      "version": "3.5.7",
+      "stage": "openssl"
+    },
+    {
+      "name": "msvcp140_1.dll",
+      "bytes": 35696,
+      "sha256": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
+      "version": "14.52.37029.0",
+      "stage": "crt"
+    },
+    {
+      "name": "msvcp140_atomic_wait.dll",
+      "bytes": 58736,
+      "sha256": "8b10c6bd4c3c427ce7c8be96ef0fef0f8187bc236962be62a03caef834b37dcd",
+      "version": "14.52.37029.0",
+      "stage": "crt"
+    },
+    {
+      "name": "msvcp140.dll",
+      "bytes": 652136,
+      "sha256": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
+      "version": "14.52.37029.0",
+      "stage": "crt"
+    },
+    {
+      "name": "OpenSSL-LICENSE.txt",
+      "bytes": 10175,
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+      "version": null,
+      "stage": "notices"
+    },
+    {
+      "name": "setup-header.bmp",
+      "bytes": 25818,
+      "sha256": "896314a4916e73ce64c01988e8b8876eb753383b50c58e4c0da14791ec43d60d",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "setup-welcome.bmp",
+      "bytes": 154542,
+      "sha256": "62f2d9d04494701b4c6a62e75798f70064165861608d58ca4489e5acbcb54b7f",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "SpeedDisc-Bambo.exe",
+      "bytes": 111104,
+      "sha256": "ee25215d4ebb587bfe48ead9d62083ae0fd800b17924cbc27a3bd6ce2270af06",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "SpeedDisc-GUI.exe",
+      "bytes": 7184384,
+      "sha256": "1940accb25e8e3b6b332412529ee848cb5625c505acc2a151714971791bbf150",
+      "version": "0.1.0.1",
+      "stage": "build"
+    },
+    {
+      "name": "SpeedDisc-LICENSE.txt",
+      "bytes": 1091,
+      "sha256": "cdd29eda4afcfa9a58b4512b668f627fd1e4993ee79474012a7a43998c8d1bbb",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "speeddisc-logo.png",
+      "bytes": 2543,
+      "sha256": "9d73baff527bfd46355abffae20e972d37631ff0712c9a8518a9aa64b89c1f54",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "speeddisc.ico",
+      "bytes": 12653,
+      "sha256": "e4be94c3a135f3332b6849066ba8f291ace9981a6444b531223f8b1390483a02",
+      "version": null,
+      "stage": "build"
+    },
+    {
+      "name": "ThirdPartyNotices.txt",
+      "bytes": 49097,
+      "sha256": "af2b823e4ec10d6e64a9df09b92dea4b3920a1d9e40f398e63f5fcd823e432cc",
+      "version": null,
+      "stage": "notices"
+    },
+    {
+      "name": "vcruntime140_1.dll",
+      "bytes": 50544,
+      "sha256": "a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63",
+      "version": "14.52.37029.0",
+      "stage": "crt"
+    },
+    {
+      "name": "vcruntime140.dll",
+      "bytes": 176488,
+      "sha256": "eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0",
+      "version": "14.52.37029.0",
+      "stage": "crt"
+    }
+  ]
+}
