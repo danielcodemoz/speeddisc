@@ -67,7 +67,7 @@ Element metric(const Palette& p,const char* name,std::string value,std::string s
     auto head=row().items_center().gap(9).child(icon(paths[i],iconColor(),24)).child(label(name,16,p.dim,600));
     auto bar=div().h(px(6)).w(pct(100)).rounded(3).bg(p.line);
     if(frac>=0)bar.child(div().w(pct(float(std::clamp(frac*100.0,0.0,100.0)))).h(px(6)).rounded(3).bg(p.accent));
-    return panel(p).p(15).grow().min_w(px(0)).gap(8).child(head).child(label(value,32,p.ink,720))
+    return panel(p).p(13).grow().min_w(px(0)).gap(8).child(head).child(label(value,32,p.ink,720))
       .child(i==2?div().h(px(6)).bg_gradient(p.accent,p.gold).rounded(3):bar).child(label(sub,15,p.dim));
 }
 Element view(Ui& ui) {
@@ -76,7 +76,7 @@ Element view(Ui& ui) {
     auto top=row().h(px(76)).shrink(0).bg(p.side).border(1,p.line).px(22).items_center().gap(14);
     top.child(brand(p)); top.child(col().gap(2).child(label("SpeedDisc",30,p.ink,760)).child(label(tr("DanielPro · Oficina portátil","DanielPro · Portable workbench"),15,p.dim,500)));
     top.child(spacer());
-    if(!veryNarrow)top.child(div().bg(p.soft).rounded(8).p(8).child(label(tr("PRÉVIA · SEM ALTERAÇÕES","PREVIEW · NO CHANGES"),14,p.accent,650)));
+    if(ui.width()>=1000)top.child(div().bg(p.soft).rounded(8).p(8).child(label(tr("PRÉVIA · SEM ALTERAÇÕES","PREVIEW · NO CHANGES"),14,p.accent,650)));
     top.child(button(ui,m.en?"PT":"EN",p.soft,p.accent,[]{m.en=!m.en;}).w(px(75)));
     top.child(button(ui,m.light?tr("Escuro","Dark"):tr("Claro","Light"),p.card,p.ink,[]{m.light=!m.light;}).w(px(90)));
     root.child(top);
@@ -85,25 +85,27 @@ Element view(Ui& ui) {
     side.child(label(tr("FERRAMENTAS","TOOLS"),15,p.dim,700));
     const char* pt[]={"Tudo","Pacotes","Limpeza","Diagnóstico","Avançado"};
     const char* en[]={"All tools","Packages","Cleanup","Diagnostics","Advanced"};
+    const char* ptCompact[]={"Tudo","Pacotes","Limpeza","Análise","Mais"};
+    const char* enCompact[]={"Tools","Packs","Clean","Inspect","More"};
     const char* navpaths[]={"<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"M3 9h18m-12 0v12\"/>","<path d=\"m12 3 9 5-9 5-9-5 9-5Zm-9 5v8l9 5 9-5V8m-9 5v8\"/>","<path d=\"m9 3 2 2-4 7 5 5 9-7 1 2-11 9H5v-5l7-11\"/>","<path d=\"M3 12h4l3-7 4 14 3-7h4\"/>","<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2m0-12.8-2 2m-8.8 8.8-2 2\"/>"};
     for(int i=0;i<5;i++){
         bool active=m.category==i;
         auto nav=row().items_center().h(px(53)).rounded(10).bg(active?p.soft:p.side).gap(10).px(10);
         if(active)nav.child(div().w(px(4)).h(px(29)).rounded(2).bg(p.accent)); else nav.child(div().w(px(4)));
         nav.child(icon(navpaths[i],active?iconColor():(m.light?"#536d71":"#b0c1c0"),23));
-        nav.child(button(ui,tr(pt[i],en[i]),active?p.soft:p.side,active?p.accent:p.ink,[i]{m.category=i;for(auto&t:tools)if(i==0||t.category==i){m.selected=t.id;break;}m.simulated=false;},45).grow().min_w(px(0)));
+        nav.child(button(ui,narrow?tr(ptCompact[i],enCompact[i]):tr(pt[i],en[i]),active?p.soft:p.side,active?p.accent:p.ink,[i]{m.category=i;for(auto&t:tools)if(i==0||t.category==i){m.selected=t.id;break;}m.simulated=false;},45).grow().min_w(px(0)));
         side.child(nav);
     }
     side.child(spacer());
     side.child(panel(p).p(12).gap(8).child(row().items_center().gap(7).child(icon("<path d=\"m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z\"/><path d=\"m9 12 2 2 4-4\"/>",iconColor(),23)).child(label(tr("Modo seguro","Safe mode"),16,p.accent,700))).child(label(tr("Todas as operações de manutenção ficam em simulação.","All maintenance operations remain simulated."),15,p.dim)));
     page.child(side);
-    auto main=col().grow().min_w(px(0)).min_h(px(0)).p(narrow?16:24).gap(16).scroll_enabled(true).scroll_key("main");
-    auto hero=row().items_center().rounded(17).bg_gradient(p.heroA,p.heroB,32).p(22).gap(16);
+    auto main=col().grow().min_w(px(0)).min_h(px(0)).p(narrow?16:22).gap(12).scroll_enabled(true).scroll_key("main");
+    auto hero=row().items_center().rounded(17).bg_gradient(p.heroA,p.heroB,32).p(16).gap(16);
     auto heroText=col().grow().gap(6).min_w(px(0)).child(label(tr("CENTRO DE CONTROLO","CONTROL CENTRE"),14,m.light?p.accent:rgb(0xb2e9cc),700))
         .child(label(tr("Estado do sistema","System overview"),34,m.light?p.ink:rgb(0xffffff),740))
         .child(label(tr("Consulta os recursos do PC sem alterar nada.","Inspect your PC resources without changing anything."),17,m.light?p.dim:rgb(0xd4e8e2)));
     hero.child(heroText);
-    if(!veryNarrow)hero.child(div().size(px(62),px(62)).rounded(16).bg(m.light?rgb(0xffffff):rgb(0x2a564e)).justify_center().items_center().child(icon("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h4l3-5 4 10 3-5h4\"/>",m.light?"#107e6e":"#a7eed8",42)));
+    if(ui.width()>=1000)hero.child(div().size(px(62),px(62)).rounded(16).bg(m.light?rgb(0xffffff):rgb(0x2a564e)).justify_center().items_center().child(icon("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h4l3-5 4 10 3-5h4\"/>",m.light?"#107e6e":"#a7eed8",42)));
     main.child(hero);
     auto stats=(veryNarrow?col():row()).gap(12);
     stats.child(metric(p,tr("Memória","Memory"),m.ramOK?gib(m.ramFree):"—",m.ramOK?tr("Disponível","Available"):tr("Ainda por medir","Not measured"),m.ramOK&&m.ramTotal>0?m.ramFree/m.ramTotal:-1,0));
