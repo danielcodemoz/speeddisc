@@ -92,7 +92,11 @@ Palette palette() {
 
 }
 const char* tr(const char* pt,const char* en){return m.en?en:pt;}
-std::string title(const Tool& t){return m.en?t.en:t.pt;}
+std::string title(const Tool& t){
+    if(t.id==3)return tr("Resumo do sistema","System overview");
+    if(t.id==14)return tr("Aplicações de arranque","Startup apps");
+    return m.en?t.en:t.pt;
+}
 std::string detail(const Tool& t){return m.en?t.en_detail:t.pt_detail;}
 const Tool& selected(){for(auto &t:tools)if(t.id==m.selected)return t;return tools[2];}
 Element label(std::string s,float size,Color c,float weight=400){return text(s).text_size(S(size)).text_color(c).font_weight(weight).text_wrap(TextWrap::Wrap);}
@@ -617,7 +621,8 @@ Element workbench(Ui& ui,const Palette& p){
         if(workerState.result.status=="Análise parcial"||workerState.result.status=="Partial scan")
             review.child(label(tr("Algumas pastas estavam protegidas ou atingiram o limite de análise.","Some folders were protected or reached the scan limit."),15,p.gold,600));
         review.child(div().h(L(1)).bg(p.line));
-        review.child(label(tr("Se decidires continuar","If you continue"),17,p.ink,720));
+        review.child(label(t.category==1?tr("O que o pacote altera","What the package changes"):tr("Se decidires continuar","If you continue"),17,p.ink,720));
+        if(t.id==2)review.child(label(tr("Também activa o plano de energia Alto desempenho.","Also enables the High performance power plan."),15,p.gold,630));
         review.child(label(detail(t),15,p.dim));
     }else review.child(label(detail(t),16,p.dim));
     if(t.id==19){
@@ -643,20 +648,13 @@ Element workbench(Ui& ui,const Palette& p){
         }else if(hasResult&&!estimateShown&&isMutation(t)){
             review.child(chip(ui,p,"return-home",tr("Voltar ao início","Back to home"),navIcon(0),[]{selectCategory(0);},true).w(L(190)));
         }else if(requiresAdmin(t)&&!workerState.admin&&!m.qa){
-            review.child(label(tr("Só esta intervenção precisa de autorização do Windows. Confirma a operação na janela que se abrir.","Only the change requires Windows approval. Confirm it in the window that opens."),15,p.dim));
-            review.child(chip(ui,p,"run-admin",estimateShown?tr("Preparar limpeza","Prepare cleanup"):tr("Preparar alteração","Prepare change"),actionIcon(0),[&ui]{elevateFocus(ui,m.selected);},true).w(L(226)));
-
-
-
-
-
-
-
+            review.child(label(tr("O Windows vai pedir autorização. Revê e confirma na nova janela.","Windows will ask for permission. Review and confirm in the new window."),15,p.dim));
+            review.child(chip(ui,p,"run-admin",t.category==1?tr("Rever pacote","Review package"):estimateShown?tr("Rever limpeza","Review cleanup"):tr("Rever alteração","Review change"),actionIcon(0),[&ui]{elevateFocus(ui,m.selected);},true).w(L(226)));
 
         }else if(m.qa&&isMutation(t)){
             review.child(label(tr("Modo de teste: alterações bloqueadas.","QA mode: changes blocked."),15,p.gold,650));
         }else{
-            review.child(chip(ui,p,"run-operation",isMutation(t)?tr("Confirmar alteração","Confirm change"):showResult?tr("Repetir análise","Repeat inspection"):tr("Iniciar análise","Start inspection"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(230)));
+            review.child(chip(ui,p,"run-operation",isMutation(t)?(t.category==1?tr("Aplicar pacote","Apply package"):tr("Confirmar alteração","Confirm change")):showResult?tr("Repetir análise","Repeat inspection"):tr("Iniciar análise","Start inspection"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(230)));
         }
     }
     if(estimateShown&&!busy())review.child(chip(ui,p,"rescan",tr("Repetir análise","Scan again"),actionIcon(4),[]{pendingReadOnly.request(m.selected);showResult=estimateShown=false;m.resultPage=0;},false).w(L(210)));
@@ -836,24 +834,6 @@ Element view(Ui& ui) {
     if(!fullRail)hero.child(chip(ui,p,"hero-home",tr("Início","Home"),navIcon(0),[]{selectCategory(0);},false,38).w(L(104)));
     main.child(hero);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
     if(m.adminSession)main.child(label(tr("Sessão de administrador · apenas as operações confirmadas podem alterar o Windows.","Administrator session · only explicitly confirmed operations may modify Windows."),15,p.gold,700));
     if(m.category==7){main.child(workbench(ui,p));root.child(main);return root;}
     if(m.category==8){main.child(historyPanel(ui,p));root.child(main);return root;}
@@ -915,38 +895,10 @@ main.child(label(tr("Personaliza o SpeedDisc e controla o que pode fazer em segu
         auto quick=row().gap(S(9));
         const float qw=(workWidth-27)/4;
         quick.child(chip(ui,p,"troubleshoot",tr("Diagnosticar","Diagnose"),actionIcon(10),runTroubleshoot,false,47).w(L(qw)));
-        quick.child(chip(ui,p,"home-storage",tr("Analisar pasta","Scan folder"),actionIcon(7),[]{goPage(9);},false,47).w(L(qw)));
+        quick.child(chip(ui,p,"home-storage",tr("Analisar pasta","Scan folder"),actionIcon(7),[]{if(!busy()){goPage(9);chooseScanFolder();}},false,47).w(L(qw)));
         quick.child(chip(ui,p,"home-startup",tr("Arranque","Startup"),actionIcon(5),[]{openTool(14,m.en,m.light);},false,47).w(L(qw)));
         quick.child(chip(ui,p,"home-health",tr("Equipamento","Hardware"),actionIcon(9),[]{goPage(10);},false,47).w(L(qw)));
         workspace.child(quick);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
         auto latest=scanned?manualFindings:monitor.latest();
         if(!scanned){std::lock_guard<std::mutex> guard(scheduledMutex);if(!scheduledFindings.empty())latest=scheduledFindings;} if(!scanned)latest.erase(std::remove_if(latest.begin(),latest.end(),[](const focus_health::Finding& f){return f.severity!=1&&f.severity!=2;}),latest.end());
@@ -975,37 +927,6 @@ main.child(label(tr("Personaliza o SpeedDisc e controla o que pode fazer em segu
     }
     if(!engineStatus.empty())workspace.child(label(engineStatus,15,p.gold));
     main.child(workspace);root.child(main);return root;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 }
 void initAssets(const char* argv0) {
