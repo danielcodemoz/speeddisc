@@ -15,6 +15,8 @@ try {
     Copy-Item "$Sdk\LICENSE" 'BamboUI-LICENSE.txt'
     Copy-Item "$PSScriptRoot\..\..\LICENSE" 'SpeedDisc-LICENSE.txt'
     Copy-Item "$PSScriptRoot\README.md" 'LEIA-ME.md'
+    Copy-Item "$PSScriptRoot\..\..\winres\icon.png" 'speeddisc-logo.png'
+    Copy-Item "$PSScriptRoot\..\..\winres\speeddisc.ico" 'speeddisc.ico'
     Remove-Item -LiteralPath 'main.obj' -ErrorAction SilentlyContinue
     Get-FileHash -Algorithm SHA256 -LiteralPath 'SpeedDisc-Bambo.exe','bamboo.dll' | Format-Table -AutoSize
 } finally { Pop-Location }
