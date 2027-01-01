@@ -146,12 +146,12 @@ BOOL CALLBACK identifyWindow(HWND hwnd,LPARAM ptr){
 void setWindowBrand(){
     auto app=GetModuleHandleW(nullptr);
     HICON big=(HICON)LoadImageW(app,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXICON),GetSystemMetrics(SM_CYICON),LR_SHARED);
-    HICON small=(HICON)LoadImageW(app,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);
+    HICON smallIcon=(HICON)LoadImageW(app,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);
     for(int i=0;i<120&&!ending.load();++i){
         HWND w=nullptr;EnumWindows(identifyWindow,reinterpret_cast<LPARAM>(&w));
         if(w){DWORD_PTR result=0;
             if(big){SetClassLongPtrW(w,GCLP_HICON,reinterpret_cast<LONG_PTR>(big));SendMessageTimeoutW(w,WM_SETICON,ICON_BIG,(LPARAM)big,SMTO_ABORTIFHUNG,1000,&result);}
-            if(small){SetClassLongPtrW(w,GCLP_HICONSM,reinterpret_cast<LONG_PTR>(small));SendMessageTimeoutW(w,WM_SETICON,ICON_SMALL,(LPARAM)small,SMTO_ABORTIFHUNG,1000,&result);}
+            if(smallIcon){SetClassLongPtrW(w,GCLP_HICONSM,reinterpret_cast<LONG_PTR>(smallIcon));SendMessageTimeoutW(w,WM_SETICON,ICON_SMALL,(LPARAM)smallIcon,SMTO_ABORTIFHUNG,1000,&result);}
             return;}
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
@@ -368,9 +368,9 @@ Element view(Ui& ui) {
         auto headline=row().items_center().gap(S(12));
         headline.child(div().size(L(52),L(52)).rounded(S(13)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(10),iconColor(),36)));
         headline.child(col().grow().min_w(L(0)).gap(S(4)).child(label(tr("O PC não está a funcionar bem?","Something not right with your PC?"),23,p.ink,780)).child(label(tr("Consulta indicadores locais e encontra a ferramenta adequada.","Inspect local indicators and find a relevant tool."),16,p.dim)));
-        home.child(headline).child(row().items_center().gap(S(12)).child(chip(ui,p,"troubleshoot",tr("Diagnosticar problemas","Troubleshoot"),actionIcon(10),runTroubleshoot,true,44).w(L(210))).child(label(tr("Não modifica o Windows.","Does not modify Windows."),14,p.dim)));
+        home.child(headline).child(row().items_center().gap(S(12)).child(chip(ui,p,"troubleshoot",tr("Diagnosticar","Troubleshoot"),actionIcon(10),runTroubleshoot,true,44).w(L(170))).child(label(tr("Não modifica o Windows.","Does not modify Windows."),14,p.dim)));
         workspace.child(home);
-        auto latest=scanned?manualFindings:monitor.latest();
+        auto latest=scanned?manualFindings:monitor.latest(); if(!scanned)latest.erase(std::remove_if(latest.begin(),latest.end(),[](const focus_health::Finding& f){return f.severity!=1&&f.severity!=2;}),latest.end());
         if(!latest.empty()){
             workspace.child(label(scanned?tr("Resultados do diagnóstico","Troubleshoot results"):tr("Última monitorização","Latest monitoring"),23,p.ink,750));
             float width=(workWidth-10.0f)/2;
@@ -398,7 +398,7 @@ Element view(Ui& ui) {
     if(stacked)det.w(pct(100));else det.w(L(detailWidth)).shrink(0);
     if(m.category==0){
         det.child(label(tr("Estado do PC","PC health"),23,p.ink,730));
-        det.child(row().items_center().gap(S(10)).child(div().size(L(44),L(44)).rounded(S(10)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(11),iconColor(),27))).child(col().grow().min_w(L(0)).gap(S(4)).child(label(tr("Monitorização","Monitoring"),18,p.ink,730)).child(label(m.monitor?tr("Activa durante a sessão","On during session"):tr("Desactivada","Off"),15,p.accent,650))));
+        det.child(row().items_center().gap(S(10)).child(div().size(L(44),L(44)).rounded(S(10)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(11),iconColor(),27))).child(col().grow().min_w(L(0)).gap(S(4)).child(label(tr("Monitorização","Monitoring"),18,p.ink,730)).child(label(m.qa?tr("Modo de teste","QA mode"):monitor.enabled()?tr("Activa durante a sessão","On during session"):m.monitor?tr("Indisponível","Unavailable"):tr("Desactivada","Off"),15,p.accent,650))));
         det.child(label(tr("A app procura sinais de pressão de memória, espaço reduzido e outras condições locais. As notificações só avisam; nunca reparam automaticamente.","The app checks for memory pressure, low disk space and other local signals. Alerts only inform; they never repair automatically."),16,p.dim));
         det.child(chip(ui,p,"home-monitor-settings",tr("Preferências","Preferences"),actionIcon(1),[]{m.category=5;}).w(L(157)));
         det.child(div().h(L(1)).bg(p.line));
@@ -458,7 +458,7 @@ int main(int argc,char**argv){
     m.qa=argc>1&&std::strcmp(argv[1],"--qa-ui")==0;
     if(!m.qa)loadPreferences();
     updateEnabled.store(m.autoUpdates);updateEnglish.store(m.en);
-    if(!m.qa){if(m.monitor)monitor.start(m.en);scheduleUpdates();}
+    if(!m.qa){measure();if(m.monitor)monitor.start(m.en);scheduleUpdates();}
 #ifdef _WIN32
     SetCurrentProcessExplicitAppUserModelID(L"DanielPro.SpeedDisc.Focus");
     std::thread branding(setWindowBrand);
