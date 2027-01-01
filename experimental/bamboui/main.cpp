@@ -578,8 +578,11 @@ Element workbench(Ui& ui,const Palette& p){
     const bool wide=avail>=1150;
     const bool split=wide&&(hasResult||hasProgress||hasStartup);
     const bool progressOnRight=split&&!hasResult&&!hasStartup;
-    auto workspace=col().gap(S(13)).min_w(L(0)).w(L(std::max(280.0f,std::min(avail,1440.0f))));
+    const bool triple=wide&&avail>=1700&&hasResult&&hasProgress;
+    const float workWidth=std::max(280.0f,avail);
+    auto workspace=col().gap(S(13)).min_w(L(0)).w(L(workWidth));
     auto secondary=col().gap(S(12)).min_w(L(0));
+    auto processColumn=col().gap(S(12)).min_w(L(0));
     auto primary=col().gap(S(12)).min_w(L(0));
     auto head=row().items_center().gap(S(12));
     head.child(chip(ui,p,"back-review",tr("Voltar","Back"),"<path d=\"m19 12-14 0m6-6-6 6 6 6\"/>",[]{if(!busy()){m.category=m.previousPage==7?0:m.previousPage;engineStatus.clear();}}).w(L(105)));
@@ -618,7 +621,7 @@ Element workbench(Ui& ui,const Palette& p){
     if(!engineStatus.empty())review.child(label(engineStatus,15,p.gold,650));
     if(!workerState.errorMessage.empty())review.child(label(workerState.errorMessage,15,p.gold,650));
     primary.child(review);
-    if(hasProgress){if(progressOnRight)secondary.child(progressPanel(ui,p));else primary.child(progressPanel(ui,p));}
+    if(hasProgress){if(triple)processColumn.child(progressPanel(ui,p));else if(progressOnRight)secondary.child(progressPanel(ui,p));else primary.child(progressPanel(ui,p));}
     if(hasStartup){
         auto box=panel(p).gap(S(8));box.child(label(tr("Aplicações de arranque","Startup applications"),23,p.ink,750));
         box.child(label(tr("Impacto de arranque não medido. Reveja cada entrada; só as seleccionadas podem ser desactivadas depois de autorização e nova validação.","Startup impact was not measured. Review each entry; only selected ones may be disabled after authorization and revalidation."),15,p.dim));
@@ -638,8 +641,9 @@ Element workbench(Ui& ui,const Palette& p){
         if(split)secondary.child(box);else primary.child(box);
     }
     if(hasResult)secondary.child(resultPanel(ui,p));
-    if(split){const float width=std::min(avail,1440.0f);primary.w(L(width*.40f)).shrink(0);secondary.w(L(width*.60f-14)).shrink(0);workspace.child(row().gap(S(14)).child(primary).child(secondary));}
-    else {workspace.child(primary);if(showResult&&workerState.result.available)workspace.child(secondary);}
+    if(triple){const float width=workWidth-28.0f;primary.w(L(width*.28f)).shrink(0);processColumn.w(L(width*.32f)).shrink(0);secondary.w(L(width*.40f)).shrink(0);workspace.child(row().gap(S(14)).child(primary).child(processColumn).child(secondary));}
+    else if(split){const float width=workWidth-14.0f;primary.w(L(width*.40f)).shrink(0);secondary.w(L(width*.60f)).shrink(0);workspace.child(row().gap(S(14)).child(primary).child(secondary));}
+    else {workspace.child(primary);if(hasResult)workspace.child(secondary);}
     return workspace;
 }
 void exportHistory(){
