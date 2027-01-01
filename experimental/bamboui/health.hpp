@@ -241,7 +241,7 @@ class TrayNotice {
             owns_icon=icon!=nullptr;
         }
         if(!icon) icon=app_icon(hwnd);
-        if(!icon) icon=LoadIconW(nullptr,IDI_APPLICATION);
+        if(!icon) icon=LoadIconW(nullptr,MAKEINTRESOURCEW(32512));
         auto d=data();d.uFlags=NIF_ICON|NIF_TIP;d.hIcon=icon;
         fixed_text(d.szTip,L"SpeedDisc");
         if(!Shell_NotifyIconW(NIM_ADD,&d)){remove();return false;}
