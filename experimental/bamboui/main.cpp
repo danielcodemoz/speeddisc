@@ -532,12 +532,12 @@ Element workbench(Ui& ui,const Palette& p){
                 else review.child(chip(ui,p,"startup-disable",tr("Confirmar desactivação","Confirm disable"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(253)));
             }
         }else if(requiresAdmin(t)&&!workerState.admin){
-            review.child(label(tr("Requer autorização normal do Windows. Será aberta a própria interface SpeedDisc em modo elevado, sem executar a operação até à sua nova confirmação.","Windows authorization is required. SpeedDisc opens its own elevated interface, without running until you confirm again."),15,p.dim));
-            review.child(chip(ui,p,"run-admin",tr("Abrir como administrador","Open as administrator"),actionIcon(1),[&ui]{elevateFocus(ui,m.selected);},true).w(L(265)));
+            review.child(label(tr("O Windows pede autorização. Reveja e confirme as alterações no SpeedDisc antes da execução.","Windows requests authorization. Review and confirm changes in SpeedDisc before execution."),15,p.dim));
+            review.child(chip(ui,p,"run-admin",tr("Autorizar e rever","Authorize and review"),actionIcon(1),[&ui]{elevateFocus(ui,m.selected);},true).w(L(205)));
         }else if(m.qa&&isMutation(t)){
             review.child(label(tr("Modo de teste: alterações bloqueadas.","QA mode: changes blocked."),15,p.gold,650));
         }else{
-            review.child(chip(ui,p,"run-operation",isMutation(t)?tr("Confirmar e executar","Confirm and run"):tr("Iniciar análise","Start inspection"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(230)));
+            review.child(chip(ui,p,"run-operation",isMutation(t)?tr("Confirmar e executar","Confirm and run"):showResult?tr("Repetir análise","Repeat inspection"):tr("Iniciar análise","Start inspection"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(230)));
         }
     }
     if(!engineStatus.empty())review.child(label(engineStatus,15,p.gold,650));
@@ -786,6 +786,7 @@ Element view(Ui& ui) {
         det.child(row().items_center().gap(S(10)).child(div().size(L(44),L(44)).rounded(S(10)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(11),iconColor(),27))).child(col().grow().min_w(L(0)).gap(S(4)).child(label(tr("Monitorização","Monitoring"),18,p.ink,730)).child(label(m.qa?tr("Modo de teste","QA mode"):monitor.enabled()?tr("Activa durante a sessão","On during session"):m.monitor?tr("Indisponível","Unavailable"):tr("Desactivada","Off"),15,p.accent,650))));
         det.child(label(tr("A app procura sinais de pressão de memória, espaço reduzido e outras condições locais. As notificações só avisam; nunca reparam automaticamente.","The app checks for memory pressure, low disk space and other local signals. Alerts only inform; they never repair automatically."),16,p.dim));
         det.child(chip(ui,p,"home-monitor-settings",tr("Preferências","Preferences"),actionIcon(1),[]{m.category=5;}).w(L(157)));
+        if(!m.adminSession&&!busy()&&!m.offscreen)det.child(chip(ui,p,"home-admin",tr("Modo administrador","Administrator mode"),actionIcon(1),[&ui]{elevateFocus(ui,0);}).w(L(220)));
         det.child(div().h(L(1)).bg(p.line));
     }
     det.child(label(tr("Detalhes da ferramenta","Tool details"),23,p.ink,730));
