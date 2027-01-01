@@ -64,7 +64,7 @@ Element view(Ui& ui){
     top.child(col().gap(1).child(label("SpeedDisc",22,p.ink,750)).child(label(tr("OFICINA DE MANUTENÇÃO","MAINTENANCE WORKBENCH"),10,p.dim,650)));
     top.child(spacer());
     top.child(label(tr("PRÉVIA PORTÁTIL  ·  BAMBOUI","PORTABLE PREVIEW  ·  BAMBOUI"),11,p.dim,600));
-    top.child(button(ui,m.en?"PT":"EN",p.accentSoft,p.accent,[]{m.en=!m.en;}).w(px(48)));
+    top.child(button(ui,m.en?"PT":"EN",p.accentSoft,p.accent,[]{m.en=!m.en;}).w(px(76)));
     top.child(button(ui,m.light?tr("Escuro","Dark"):tr("Claro","Light"),p.card,p.ink,[]{m.light=!m.light;}).w(px(74)));
     root.child(top);
     auto page=row().grow().min_h(px(0)).gap(0);

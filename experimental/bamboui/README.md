@@ -31,9 +31,7 @@ From that prompt run:
 ```
 
 The portable directory contains SpeedDisc-Bambo.exe and bamboo.dll; leave the DLL
-beside the EXE. Additional MSVC runtime dependencies may already exist on Windows;
-validate dependency availability and include the appropriate redistributable only
-if required and licensed. No installer, release, setup or production changes.
+beside the EXE. The official SDK DLL also needs OpenSSL 3 x64, the matching MSVC x64 CRT and the Microsoft DirectX Shader Compiler (`dxcompiler.dll` and `dxil.dll`). Resolve these from verified, compatible, redistributable sources and include their licences as applicable for local portability; do not download arbitrary DLLs. Check the complete portable directory with a process-specific clean PATH. No installer, release, setup or production changes.
 Core SpeedDisc MIT; BamboUI Apache-2.0; respect upstream third-party licences.
 
 Linux source smoke: `g++ -std=c++20 -I<SDK>/include main.cpp -L<SDK>/lib -lbamboo -o preview`.
