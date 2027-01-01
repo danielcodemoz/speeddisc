@@ -74,7 +74,7 @@ for p in [root/'index.html',root/'en/index.html']:
   assert disclosure in homepage,disclosure
  assert 'id="codigo-aberto"' in homepage and 'id="oss-title"' in homepage
  assert 'https://github.com/danielcodemoz/speeddisc"' in homepage
- assert ('100% Open Source (Licença MIT)' in homepage and 'código aberto' in homepage and 'actualizar o projecto' in homepage) if pt else ('100% Open Source (MIT License)' in homepage)
+ assert ('Código SpeedDisc aberto (Licença MIT)' in homepage and 'O código SpeedDisc está no GitHub' in homepage and 'bibliotecas e activos de terceiros' in homepage) if pt else ('SpeedDisc source is open (MIT License)' in homepage)
  assert 'apoiar.js' in homepage and 'data-apoiar-open' in homepage
  if pt:
   assert 'win-guide.js' in homepage and 'Content-Security-Policy' in homepage
