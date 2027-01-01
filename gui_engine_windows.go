@@ -144,6 +144,7 @@ func guiRun(id string, lang Lang, options guiOptions) report.Result {
 	executeWithHooks(lang, acts, ui, rep, hooks)
 
 	res.Duration = time.Since(start)
+	res.BytesFreed = guiKnownCleanedBytes(rep.DoneCopy())
 	res.Status = guiText(lang, "Concluído", "Completed")
 	if len(rep.Failed) != 0 {
 		if len(rep.Done) > 0 || len(rep.Found) > 0 {
@@ -261,4 +262,34 @@ func guiRunStartup(lang Lang, ui *UI, rep *Report, ids []string) {
 	for _, entry := range chosen {
 		disableStartupUI(lang, ui, rep, entry)
 	}
+}
+
+/*
+	guiKnownCleanedBytes returns logical bytes removed as directly reported
+
+by successful cleanup actions. A disk_summary delta may include unrelated
+activity; never infer recovered bytes from it. Nil means unknown.
+*/
+func guiKnownCleanedBytes(lines []msg) *int64 {
+	const max = int64(^uint64(0) >> 1)
+	var total int64
+	found := false
+	for _, line := range lines {
+		if line.key != "done_clean" {
+			continue
+		}
+		if len(line.args) < 3 {
+			return nil
+		}
+		n, ok := line.args[2].(size)
+		if !ok || int64(n) < 0 || total > max-int64(n) {
+			return nil
+		}
+		total += int64(n)
+		found = true
+	}
+	if !found {
+		return nil
+	}
+	return &total
 }

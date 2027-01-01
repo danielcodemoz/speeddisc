@@ -21,6 +21,9 @@ type Result struct {
 	Started             time.Time
 	Duration            time.Duration
 	Rows                []Row
+	// Logical bytes removed by verified cleanup rows; nil means unknown.
+	// This is not the drive's free-space delta. Existing exports are unchanged.
+	BytesFreed *int64
 }
 
 type labels struct {
