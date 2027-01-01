@@ -96,15 +96,15 @@ void selectCategory(int cat){
     if(cat==0){m.selected=3;return;}
     for(auto &t:tools)if(t.category==cat){m.selected=t.id;return;}
 }
-Element selectCard(Ui& ui,const Palette& p,const Tool& t,float h){
+Element selectCard(Ui& ui,const Palette& p,const Tool& t,float h,float width){
     const bool active=t.id==m.selected;
-    auto card=col().grow().min_w(px(0)).h(px(h)).shrink(0).rounded(13).p(14).gap(12).bg(active?p.soft:p.card).border(active?2:1,active?p.accent:p.line);
+    auto card=col().w(px(width)).h(px(h)).shrink(0).rounded(13).p(14).gap(12).bg(active?p.soft:p.card).border(active?2:1,active?p.accent:p.line);
     auto iconBox=div().size(px(66),px(66)).rounded(14).bg(active?(m.light?rgb(0xdce6cd):rgb(0x41614c)):(m.light?rgb(0xeee7d9):rgb(0x2c3b30))).items_center().justify_center();
     const int ic=t.id==1?2:t.id==2?4:t.id==3?3:t.id==4?1:t.category;
     iconBox.child(icon(navIcon(ic),iconColor(),39));
     card.child(row().items_center().justify_center().child(iconBox));
-    card.child(label(title(t),22,p.ink,730).text_align(TextAlign::Center));
-    card.child(label(shortDescription(t.id),16,p.dim).text_align(TextAlign::Center));
+    card.child(label(title(t),22,p.ink,730).w(pct(100)).text_align(TextAlign::Center));
+    card.child(label(shortDescription(t.id),16,p.dim).w(pct(100)).text_align(TextAlign::Center));
     card.child(spacer());
     auto state=row().items_center().justify_center().gap(5);
     state.child(icon(active?"<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/>":"<circle cx=\"12\" cy=\"12\" r=\"9\"/>",active?iconColor():(m.light?"#837e72":"#b0c2ac"),20));
@@ -148,7 +148,10 @@ Element view(Ui& ui) {
     main.child(sys);
     if(m.measured&&!m.ramOK&&!m.diskOK)main.child(label(tr("Leitura indisponível neste ambiente.","Read unavailable in this environment."),16,p.dim));
     auto body=(stacked?col():row()).gap(18).shrink(0);
-    auto workspace=col().grow().min_w(px(0)).gap(13);
+    const float contentWidth=ui.width()-74.0f-2.0f*(stacked?16.0f:24.0f);
+    const float detailWidth=wide?335.0f:310.0f;
+    const float workWidth=stacked?contentWidth:contentWidth-detailWidth-18.0f;
+    auto workspace=col().w(px(workWidth)).shrink(0).min_w(px(0)).gap(13);
     auto tabs=row().gap(7);
     for(int i=1;i<=4;i++)tabs.child(button(ui,tr(pt[i],en[i]),m.category==i?p.accent:p.card,m.category==i?p.accentInk:p.ink,[i]{selectCategory(i);}).grow().min_w(px(0)));
     workspace.child(tabs);
@@ -156,18 +159,19 @@ Element view(Ui& ui) {
     workspace.child(label(tr("Escolhe uma ferramenta para simular a operação.","Choose a tool to simulate the operation."),18,p.dim));
     std::vector<const Tool*> shown;for(auto &t:tools)if(m.category==0||t.category==m.category)shown.push_back(&t);
     const int columns=wide?4:2;
+    const float cardWidth=(workWidth-11.0f*(columns-1))/columns;
     for(size_t i=0;i<shown.size();i+=columns){
       auto cards=row().gap(11);
       size_t count=std::min(size_t(columns),shown.size()-i);
-      for(size_t j=0;j<count;j++)cards.child(selectCard(ui,p,*shown[i+j],wide?286:250));
-      for(size_t j=count;j<size_t(columns);j++)cards.child(div().grow());
+      for(size_t j=0;j<count;j++)cards.child(selectCard(ui,p,*shown[i+j],wide?286:250,cardWidth));
+      for(size_t j=count;j<size_t(columns);j++)cards.child(div().w(px(cardWidth)).shrink(0));
       workspace.child(cards);
     }
     workspace.child(button(ui,tr("Simular operação","Simulate operation"),p.accent,p.accentInk,[]{m.simulated=true;},54));
     workspace.child(label(tr("Prévia segura: nenhum comando de manutenção será executado.","Safe preview: no maintenance command will run."),16,p.dim));
     body.child(workspace);
     const auto t=selected();auto det=panel(p).gap(14).p(20);
-    if(stacked)det.w(pct(100));else det.w(px(wide?335:310)).shrink(0);
+    if(stacked)det.w(pct(100));else det.w(px(detailWidth)).shrink(0);
     det.child(label(tr("Detalhes da ferramenta","Tool details"),25,p.ink,730));
     auto titleRow=row().items_center().gap(12);
     titleRow.child(div().size(px(56),px(56)).rounded(12).bg(p.soft).items_center().justify_center().child(icon(navIcon(t.id==3?3:t.category),iconColor(),32)));
