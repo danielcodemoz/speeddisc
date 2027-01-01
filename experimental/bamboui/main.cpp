@@ -62,6 +62,10 @@ focus_worker::Snapshot workerState;
 focus_history::Store history;
 std::uint64_t cachedRevision=~std::uint64_t(0);
 int pendingRunTool=0;
+int progressOwner=0;
+std::chrono::steady_clock::time_point operationStarted{};
+std::int64_t operationElapsed=-1;
+void markOperationStarted(int owner){progressOwner=owner;operationStarted=std::chrono::steady_clock::now();operationElapsed=-1;}
 focus_launch::PendingReadOnly pendingReadOnly;
 std::set<std::string> selectedStartup;
 bool winsock=false, pollScheduled=false, initUI=false, readyRequested=false, showResult=false,showStartup=false;
@@ -224,7 +228,7 @@ bool openTool(int id,bool, bool){
     if(id<1||id>19||busy())return false;
     if(m.category!=7)m.previousPage=m.category;
     m.category=7;m.selected=id;winsock=false;selectedStartup.clear();showResult=false;showStartup=false;m.resultPage=0;m.startupPage=0;engineStatus.clear();
-    pendingReadOnly.request(id,true);ensureWorker();return true;
+    progressOwner=0;operationElapsed=-1;operationStarted={};pendingReadOnly.request(id,true);ensureWorker();return true;
 }
 bool requiresAdmin(const Tool& t){return focus_launch::requiresAdmin(t.id,!selectedStartup.empty());}
 bool isMutation(const Tool& t){return focus_launch::mutates(t.id,!selectedStartup.empty());}
@@ -302,6 +306,9 @@ void syncWorker(Ui& ui){
     if(m.offscreen)return;
     if(worker.revision()!=cachedRevision){
         workerState=worker.snapshot();cachedRevision=workerState.revision;
+        if(!workerState.busy&&operationStarted!=std::chrono::steady_clock::time_point{}&&operationElapsed<0){
+            operationElapsed=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-operationStarted).count();
+        }
         // Keep the original tool identity until the UI consumes its terminal event.
         // A fast result followed by navigation must never be attributed to another tool.
         if(pendingRunTool!=0&&workerState.lastEvent=="result"&&workerState.result.available){
@@ -322,17 +329,17 @@ void syncWorker(Ui& ui){
     const int autoID=pendingReadOnly.tool();
     switch(pendingReadOnly.take(m.selected,m.category==7,workerState.connected,workerState.ready,workerState.busy||pendingRunTool!=0,workerState.outcomeUnknown)){
     case focus_launch::AutoAction::Inspection:
-        if(worker.run(autoID,lang(),false)){pendingRunTool=autoID;showResult=false;engineStatus.clear();}
+        if(worker.run(autoID,lang(),false)){pendingRunTool=autoID;markOperationStarted(autoID);showResult=false;engineStatus.clear();}
         else engineStatus=tr("Não foi possível iniciar a análise.","Could not start analysis.");
         break;
     case focus_launch::AutoAction::StartupList:
         showStartup=false;
-        if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");
+        if(worker.startup(lang()))markOperationStarted(14);else engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");
         break;
     default:break;
     }
     // UI-thread timer, only while worker is active/starting; no worker thread paints UI.
-    if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if((id==3||id==15||id==17)&&worker.run(id,lang(),false))pendingRunTool=id;}
+    if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if((id==3||id==15||id==17)&&worker.run(id,lang(),false)){pendingRunTool=id;markOperationStarted(id);}}
     if(!pollScheduled&&(pendingReadOnly.pending()||pendingRunTool!=0||workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
         pollScheduled=true;ui.schedule_after(.20f,[&ui]{pollScheduled=false;ui.request_repaint();});
     }
@@ -345,12 +352,12 @@ void triggerRun(Ui& ui){
     using Action=focus_launch::ReviewAction;
     if(action==Action::DeniedQA){engineStatus=tr("Modo de teste: alterações desactivadas.","QA mode: system changes disabled.");return;}
     if(action==Action::NeedAdministrator){elevateFocus(ui,t.id);return;}
-    if(action==Action::StartupList){pendingReadOnly.cancel();showStartup=false;if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
+    if(action==Action::StartupList){pendingReadOnly.cancel();showStartup=false;if(worker.startup(lang()))markOperationStarted(14);else engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
     if(action!=Action::Inspection&&action!=Action::ConfirmedChange)return;
     pendingReadOnly.cancel();
     std::vector<std::string> ids(selectedStartup.begin(),selectedStartup.end());
     if(worker.run(std::to_string(t.id),lang(),action==Action::ConfirmedChange,winsock&&t.id==19,t.id==14?ids:std::vector<std::string>{})){
-        pendingRunTool=t.id;m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
+        pendingRunTool=t.id;markOperationStarted(t.id);m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
     }else engineStatus=tr("Não foi possível iniciar. Verifique o estado do motor.","Could not start. Check engine status.");
 }
 void saveResult(const char* fmt){
@@ -362,7 +369,7 @@ void chooseScanFolder(){
     auto folder=pickPath(true,"");if(!folder.empty())selectedFolder=folder;
 }
 void scanFolder(){
-    if(!selectedFolder.empty()&&!busy()&&workerState.ready&&!worker.storage(selectedFolder,lang()))engineStatus=tr("Não foi possível iniciar a análise.","Could not start analysis.");
+    if(!selectedFolder.empty()&&!busy()&&workerState.ready){if(worker.storage(selectedFolder,lang()))markOperationStarted(-1);else engineStatus=tr("Não foi possível iniciar a análise.","Could not start analysis.");}
 }
 void checkHardware(){if(!busy()&&workerState.ready&&!worker.hardware(lang()))engineStatus=tr("Não foi possível consultar o equipamento.","Could not inspect hardware.");}
 std::string gib(double x){char b[32];std::snprintf(b,sizeof b,"%.1f GiB",x);return b;}
@@ -474,30 +481,68 @@ std::string displayBytes(std::int64_t n){if(n<0)return "—";double v=double(n);
 std::string elapsed(std::int64_t ms){if(ms<0)return "—";char b[64];std::snprintf(b,sizeof b,"%.1f s",double(ms)/1000.0);return b;}
 Element statusNote(const Palette& p,std::string caption,std::string msg){auto n=panel(p).gap(S(6)).p(S(14));n.child(label(caption,18,p.ink,700)).child(label(msg,16,p.dim));return n;}
 Element progressPanel(Ui& ui,const Palette& p){
-    auto box=panel(p).gap(S(10)).p(S(16));
-    auto progress=workerState.progress;
-    bool isBusy=workerState.busy;
+    auto box=panel(p).gap(S(12)).p(S(16));
+    const auto progress=workerState.progress;
+    const bool isBusy=workerState.busy;
+    // A local elapsed clock records the actual operation from acceptance; a
+    // completed engine report supplies its own authoritative duration.
+    std::int64_t duration=operationElapsed;
+    if(m.offscreen) duration=2400; // Explicitly synthetic offscreen preview only.
+    else if(isBusy&&operationStarted!=std::chrono::steady_clock::time_point{})
+        duration=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-operationStarted).count();
+    else if(showResult&&workerState.result.available&&progressOwner==m.selected)
+        duration=workerState.result.durationMS;
     auto header=row().items_center().gap(S(9));
-    header.child(div().size(L(37),L(37)).rounded(S(9)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(10),iconColor(),23)));
-    header.child(label(isBusy?tr("Operação em curso","Operation in progress"):tr("Processo registado","Recorded process"),20,p.ink,750).grow().min_w(L(0)));
-    if(progress.total>0)header.child(label(std::to_string(progress.step)+"/"+std::to_string(progress.total),16,p.accent,700));
+    header.child(div().size(L(41),L(41)).rounded(S(10)).bg(p.soft).items_center().justify_center().child(icon(actionIcon(10),iconColor(),26)));
+    header.child(col().grow().min_w(L(0)).gap(S(2)).child(label(isBusy?tr("Centro de diagnóstico","Diagnostic center"):tr("Processo registado","Recorded process"),21,p.ink,750)).child(label(isBusy?tr("Motor local em execução","Local engine running"):tr("Actividade recebida do motor","Activity received from engine"),15,p.dim,500)));
+    if(duration>=0)header.child(col().gap(S(2)).child(label(tr("Tempo","Time"),14,p.dim,600)).child(label(elapsed(duration),17,p.ink,750)));
     box.child(header);
-    if(!progress.label.empty())box.child(label(progress.label,18,p.ink,650));
+    auto current=col().gap(S(10)).rounded(S(12)).p(S(14)).bg(p.soft);
+    if(!m.light)current.bg_gradient(rgb(0x284743),rgb(0x24404b),30);
+    auto status=row().items_center().gap(S(8));
+    // Small animated activity indicator, independent of completion estimates.
+    if(isBusy){
+        const int pulse=int(std::max<std::int64_t>(0,duration)/200)%3;
+        auto dots=row().items_center().gap(S(4));
+        for(int i=0;i<3;++i)dots.child(div().size(L(9),L(9)).rounded(S(5)).bg(i==pulse?p.accent:p.line));
+        status.child(dots);
+    }else status.child(icon(actionIcon(10),iconColor(),18));
+    status.child(label(isBusy?tr("EM CURSO","RUNNING"):tr("REGISTADO","RECORDED"),14,p.accent,750).grow().min_w(L(0)));
+    if(progress.total>0)status.child(label(tr("Etapa ","Step ")+std::to_string(progress.step)+"/"+std::to_string(progress.total),16,p.accent,750));
+    current.child(status);
+    current.child(label(progress.label.empty()?(isBusy?tr("A iniciar operação…","Starting operation…"):tr("Resultado do motor","Engine result")):progress.label,21,p.ink,730));
+    if(progress.total>0&&progress.total<=12){
+        auto segments=row().gap(S(5));
+        for(int i=1;i<=progress.total;++i){
+            // Segments describe observed step indices, not percentages.
+            Color colour=i<progress.step?p.accent:i==progress.step?(isBusy?p.gold:p.accent):p.line;
+            segments.child(div().grow().h(L(7)).rounded(S(4)).bg(colour));
+        }current.child(segments);
+    }
     if(progress.percent>=0&&progress.percent<=100){
-        box.child(row().items_center().gap(S(10)).child(div().h(L(13)).grow().rounded(S(6)).bg(p.soft).child(div().w(pct(float(progress.percent))).h(L(13)).rounded(S(6)).bg(p.accent))).child(label(std::to_string(progress.percent)+"%",17,p.accent,750)));
-    }else box.child(label(isBusy?tr("O motor indica etapas, sem percentagem.","The engine reports steps rather than a percentage."):tr("Aguardou os resultados do motor.","Waited for engine results."),16,p.dim));
+        current.child(row().items_center().gap(S(10)).child(div().h(L(13)).grow().rounded(S(6)).bg(p.line).child(div().w(pct(float(progress.percent))).h(L(13)).rounded(S(6)).bg(p.accent))).child(label(std::to_string(progress.percent)+"%",18,p.accent,750)));
+    }else current.child(label(isBusy?tr("A acompanhar etapas reais. Não há estimativa de percentagem.","Following actual steps. No percentage estimate."):tr("O motor não indicou uma percentagem.","The engine did not report a percentage."),15,p.dim));
+    box.child(current);
     if(!workerState.progressLog.empty()){
-        box.child(label(tr("Registo das etapas","Step log"),18,p.ink,700));
+        auto logHead=row().items_center().gap(S(8));
+        logHead.child(icon(actionIcon(9),iconColor(),20)).child(label(tr("Actividade recente","Recent activity"),18,p.ink,700).grow().min_w(L(0)));
         const size_t first=workerState.progressLog.size()>100?workerState.progressLog.size()-100:0;
         const auto entries=workerState.progressLog.size()-first;
-        auto log=col().gap(S(5)).h(L(std::min(200.0f,std::max(64.0f,float(entries)*52.0f)))).scroll_enabled(true).scroll_key("operation-log");
-        // Newest step first, so current activity is visible without scrolling.
+        logHead.child(label(std::to_string(entries)+tr(" registos"," entries"),14,p.dim,600));box.child(logHead);
+        auto log=col().gap(S(5)).h(L(std::min(210.0f,std::max(56.0f,float(entries)*54.0f)))).scroll_enabled(true).scroll_key("operation-log");
+        // The newest actual event stays visible without scrolling.
         for(size_t i=workerState.progressLog.size();i>first;--i){
-            const auto& q=workerState.progressLog[i-1];std::string prefix=q.total>0?std::to_string(q.step)+"/"+std::to_string(q.total):"•";
-            log.child(row().gap(S(8)).rounded(S(8)).p(S(8)).bg(i%2?p.soft:p.card).child(label(prefix,15,p.accent,750).w(L(50))).child(label(q.label+(q.percent>=0?" · "+std::to_string(q.percent)+"%":""),16,p.ink).grow().min_w(L(0))));
+            const auto& q=workerState.progressLog[i-1];const bool latest=i==workerState.progressLog.size();
+            std::string prefix=q.total>0?std::to_string(q.step)+"/"+std::to_string(q.total):"•";
+            auto item=row().items_center().gap(S(10)).rounded(S(8)).p(S(8)).bg(latest?p.soft:p.card);
+            item.child(div().size(L(10),L(10)).rounded(S(5)).bg(latest?p.accent:p.line));
+            item.child(label(prefix,15,p.accent,750).w(L(44)));
+            item.child(label(q.label,16,p.ink,latest?650:400).grow().min_w(L(0)));
+            if(q.percent>=0)item.child(label(std::to_string(q.percent)+"%",15,p.dim,600));
+            log.child(item);
         }box.child(log);
     }
-    if(isBusy)box.child(label(tr("Pode minimizar. Aguarde antes de fechar ou iniciar outra tarefa.","You may minimize. Wait before closing or starting another task."),16,p.dim));
+    if(isBusy)box.child(row().items_center().gap(S(7)).child(icon(actionIcon(11),iconColor(),19)).child(label(tr("Pode minimizar. Aguarde antes de fechar ou iniciar outra tarefa.","You may minimize. Wait before closing or starting another task."),15,p.dim).grow().min_w(L(0))));
     return box;
 }
 Element pageControls(Ui& ui,const Palette& p,std::string key,int& page,int pages){
@@ -548,7 +593,7 @@ Element workbench(Ui& ui,const Palette& p){
         if(!workerState.connected&&!m.offscreen)review.child(chip(ui,p,"reconnect",tr("Ligar ao motor","Connect engine"),actionIcon(4),ensureWorker).w(L(180)));
     }else if(!workerState.busy){
         if(t.id==14){
-            review.child(chip(ui,p,"startup-scan",tr("Listar aplicações de arranque","List startup applications"),actionIcon(9),[]{selectedStartup.clear();showStartup=false;worker.startup(lang());},true).w(L(254)));
+            review.child(chip(ui,p,"startup-scan",tr("Listar aplicações de arranque","List startup applications"),actionIcon(9),[]{selectedStartup.clear();showStartup=false;if(worker.startup(lang()))markOperationStarted(14);},true).w(L(254)));
             if(!selectedStartup.empty()){
                 review.child(label(std::to_string(selectedStartup.size())+tr(" seleccionadas"," selected"),15,p.dim));
                 if(!workerState.admin)review.child(chip(ui,p,"startup-admin",tr("Abrir como administrador","Open as administrator"),actionIcon(1),[&ui]{elevateFocus(ui,14);},true).w(L(265)));
@@ -566,7 +611,7 @@ Element workbench(Ui& ui,const Palette& p){
     if(!engineStatus.empty())review.child(label(engineStatus,15,p.gold,650));
     if(!workerState.errorMessage.empty())review.child(label(workerState.errorMessage,15,p.gold,650));
     primary.child(review);
-    if(workerState.busy||!workerState.progressLog.empty())primary.child(progressPanel(ui,p));
+    if((m.offscreen||progressOwner==t.id)&&(workerState.busy||!workerState.progressLog.empty()))primary.child(progressPanel(ui,p));
     if(t.id==14&&showStartup&&workerState.startupAvailable){
         auto box=panel(p).gap(S(8));box.child(label(tr("Aplicações de arranque","Startup applications"),23,p.ink,750));
         box.child(label(tr("Impacto de arranque não medido. Reveja cada entrada; só as seleccionadas podem ser desactivadas depois de autorização e nova validação.","Startup impact was not measured. Review each entry; only selected ones may be disabled after authorization and revalidation."),15,p.dim));
@@ -637,7 +682,7 @@ Element storagePanel(Ui& ui,const Palette& p){
     if(!workerState.ready)sel.child(label(tr("A preparar motor local…","Preparing local engine…"),15,p.dim));
     if(!engineStatus.empty())sel.child(label(engineStatus,15,p.gold));if(!workerState.errorMessage.empty())sel.child(label(workerState.errorMessage,15,p.gold));
     c.child(sel);
-    if(workerState.busy||(!workerState.progressLog.empty()&&workerState.lastEvent=="storage"))c.child(progressPanel(ui,p));
+    if((m.offscreen||progressOwner==-1)&&(workerState.busy||(!workerState.progressLog.empty()&&workerState.lastEvent=="storage")))c.child(progressPanel(ui,p));
     auto& r=workerState.storageResult;
     if(r.available){
         auto stats=panel(p).gap(S(8));stats.child(label(r.root,18,p.ink,700)).child(label(std::to_string(r.scannedFiles)+tr(" ficheiros · "," files · ")+displayBytes(r.scannedBytes)+tr(" analisados · "," analyzed · ")+std::to_string(r.skipped)+tr(" ignorados"," skipped"),16,p.dim));
