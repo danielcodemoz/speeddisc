@@ -131,6 +131,8 @@ func decodeFocusRequest(line []byte) (focusRequest, error) {
 	}
 	allowed := map[string]bool{"action": true}
 	switch req.Action {
+	case "preview":
+		allowed["id"], allowed["lang"] = true, true
 	case "run":
 		for _, key := range []string{"id", "lang", "confirmed", "winsock", "startupIDs"} {
 			allowed[key] = true
@@ -238,6 +240,19 @@ func focusReportPath(path, format string) error {
 	return nil
 }
 
+func (o *focusOutput) result(res report.Result) {
+	n := min(len(res.Rows), focusRowsLimit)
+	rows := make([]map[string]string, 0, n)
+	for _, row := range res.Rows[:n] {
+		rows = append(rows, map[string]string{"label": focusLimit(row.Label, 512), "value": focusLimit(row.Value, 2048)})
+	}
+	bytesFreed := int64(-1)
+	if res.BytesFreed != nil && *res.BytesFreed >= 0 {
+		bytesFreed = *res.BytesFreed
+	}
+	o.send("result", map[string]any{"bytesFreed": bytesFreed, "title": focusLimit(res.Title, 1024), "status": focusLimit(res.Status, 1024), "lang": res.Lang, "started": res.Started.Format(time.RFC3339Nano), "durationMS": res.Duration.Milliseconds(), "rows": rows, "rowsOmitted": len(res.Rows) - n})
+}
+
 func focusServe(reader io.Reader, writer io.Writer, backend focusBackend) error {
 	o := focusOutput{w: writer}
 	admin := backend.admin()
@@ -259,8 +274,8 @@ func focusServe(reader io.Reader, writer io.Writer, backend focusBackend) error 
 			continue
 		}
 		lang, langOK := focusLang(req.Lang)
-		if (req.Action == "run" || req.Action == "startup" || req.Action == "catalog" || req.Action == "storage" || req.Action == "hardware") && !langOK {
-			if req.Action == "run" {
+		if ((req.Action == "run" || req.Action == "preview") || req.Action == "startup" || req.Action == "catalog" || req.Action == "storage" || req.Action == "hardware") && !langOK {
+			if req.Action == "run" || req.Action == "preview" {
 				latest = nil
 			}
 			o.problem("bad_language", "Idioma inválido / Invalid language")
@@ -320,6 +335,18 @@ func focusServe(reader io.Reader, writer io.Writer, backend focusBackend) error 
 				break
 			}
 			o.send("hardware", map[string]any{"hardware": focusHardwareHandler()})
+		case "preview":
+			latest = nil
+			groups := previewTargets(req.ID, lang)
+			if len(groups) == 0 {
+				o.problem("invalid_preview", focusText(lang, "Análise indisponível.", "Preview unavailable."))
+				break
+			}
+			res := inspectTargets(groups, lang, func(p guiProgress) {
+				o.send("progress", map[string]any{"step": p.Step, "total": p.Total, "label": p.Label, "percent": p.Percent})
+			})
+			latest = &res
+			o.result(res)
 		case "run":
 			latest = nil
 			item, found := focusFindItem(backend.items(lang), req.ID)
@@ -368,16 +395,7 @@ func focusServe(reader io.Reader, writer io.Writer, backend focusBackend) error 
 			// Failure to write a progress event never interrupts a running repair.
 			res := backend.run(req.ID, lang, options)
 			latest = &res
-			n := min(len(res.Rows), focusRowsLimit)
-			rows := make([]map[string]string, 0, n)
-			for _, row := range res.Rows[:n] {
-				rows = append(rows, map[string]string{"label": focusLimit(row.Label, 512), "value": focusLimit(row.Value, 2048)})
-			}
-			bytesFreed := int64(-1)
-			if res.BytesFreed != nil && *res.BytesFreed >= 0 {
-				bytesFreed = *res.BytesFreed
-			}
-			o.send("result", map[string]any{"bytesFreed": bytesFreed, "title": focusLimit(res.Title, 1024), "status": focusLimit(res.Status, 1024), "lang": res.Lang, "started": res.Started.Format(time.RFC3339Nano), "durationMS": res.Duration.Milliseconds(), "rows": rows, "rowsOmitted": len(res.Rows) - n})
+			o.result(res)
 		case "export":
 			// Do not execute tools, create directories, replace files, or accept
 			// reports supplied by a client. Only the latest actual result.

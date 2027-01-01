@@ -1,4 +1,4 @@
-# SpeedDisc 0.3.1 — Windows x64
+# SpeedDisc 0.3.2 — Windows x64
 
 SpeedDisc is the single maintenance interface. The existing reviewed Go engine runs as
 a same-user headless child through bounded local NDJSON, never automatically
@@ -8,7 +8,7 @@ page shows actual step progress and detailed report rows in the main window. Cli
 Unknown percentages remain unknown; full TXT/PDF reports are exported only to a
 user-selected new filename. An administrator-required operation requests normal
 Windows UAC for a new instance of SpeedDisc, reviews again before
-running, and never silently elevates. The optional Home action for administrator mode requests Windows authorization once for that session; every modifying action still needs explicit review. No native maintenance review window is
+running, and never silently elevates. A cleanup card now measures known locations first, even for an administrator. The estimate is read-only and may be incomplete due to access rights or scan limits (12 s, 60,000 entries per group, 48 levels). It is not a promise of recoverable space. No native maintenance review window is
 opened from the SpeedDisc dashboard. Windows security prompts are normal OS UI.
 
 Includes theme + language + zoom, read-only troubleshooting and 90s health
@@ -48,6 +48,8 @@ The script stages only missing verified runtime files and emits new actual
 hashes. Use a fresh candidate manifest for each Setup that is accepted for
 release. Original MIT and BamboUI Apache-2.0 notices are included; transitive
 runtime/SDK notice completeness is still a release gate.
+
+For a local check, compile `focus_launch_test.cpp` with MSVC `/std:c++20 /utf-8 /EHsc` and run the resulting executable. Run `go test -tags speeddiscgui ./...` for the worker fixtures.
 
 ## QA
 `--qa-ui` prevents repair actions and automatic checks, and does not persist

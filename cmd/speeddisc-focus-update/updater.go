@@ -20,7 +20,7 @@ const (
 	installerName    = "SpeedDisc-Setup-Focus.exe"
 	focusPrefix      = "windows-focus-v"
 	releaseAPI       = "https://api.github.com/repos/" + repository + "/releases?per_page=100"
-	installedDefault = "0.3.1"
+	installedDefault = "0.3.2"
 	maxMetadata      = 8 << 20
 	maxInstaller     = 256 << 20
 )
