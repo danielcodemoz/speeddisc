@@ -70,7 +70,7 @@ for p in [root/'index.html',root/'en/index.html']:
   for disclosure in (('Versão de teste','Só x64','navegador local','não requer sudo') if pt else ('Preview','x64 only','local browser','does not require sudo')):
    assert disclosure in homepage,disclosure
   assert '.tar.gz' in homepage
- for disclosure in (('Descarregar SpeedDisc 0.3.1','Consola estável v0.4.0','SpeedDisc para Windows','TXT ou PDF','sem assinatura digital','SHA-256') if pt else ('Download SpeedDisc 0.3.1','Stable console v0.4.0','SpeedDisc for Windows','TXT or PDF','Unsigned installer','SHA-256')):
+ for disclosure in (('Descarregar SpeedDisc 0.3.2','Consola estável v0.4.0','SpeedDisc para Windows','TXT ou PDF','sem assinatura digital','SHA-256') if pt else ('Download SpeedDisc 0.3.2','Stable console v0.4.0','SpeedDisc for Windows','TXT or PDF','Unsigned installer','SHA-256')):
   assert disclosure in homepage,disclosure
  assert 'id="codigo-aberto"' in homepage and 'id="oss-title"' in homepage
  assert 'https://github.com/danielcodemoz/speeddisc"' in homepage
