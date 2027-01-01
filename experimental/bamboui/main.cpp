@@ -36,6 +36,7 @@
 #endif
 #include "health.hpp"
 #include "focus_worker.hpp"
+#include "focus_launch.hpp"
 #include "focus_history.hpp"
 using namespace bamboo;
 namespace {
@@ -61,6 +62,7 @@ focus_worker::Snapshot workerState;
 focus_history::Store history;
 std::uint64_t cachedRevision=~std::uint64_t(0);
 int pendingRunTool=0;
+focus_launch::PendingReadOnly pendingReadOnly;
 std::set<std::string> selectedStartup;
 bool winsock=false, pollScheduled=false, initUI=false, readyRequested=false, showResult=false,showStartup=false;
 int qaRun=0;
@@ -215,17 +217,17 @@ void ensureWorker(){
 }
 void goPage(int page){
     if(busy()){engineStatus=tr("Aguarde a conclusão da operação actual.","Wait for the current operation to finish.");return;}
-    m.category=page;engineStatus.clear();
+    pendingReadOnly.cancel();m.category=page;engineStatus.clear();
     if(page==9||page==10)ensureWorker();
 }
 bool openTool(int id,bool, bool){
     if(id<1||id>19||busy())return false;
     if(m.category!=7)m.previousPage=m.category;
     m.category=7;m.selected=id;winsock=false;selectedStartup.clear();showResult=false;showStartup=false;m.resultPage=0;m.startupPage=0;engineStatus.clear();
-    ensureWorker();return true;
+    pendingReadOnly.request(id,true);ensureWorker();return true;
 }
-bool requiresAdmin(const Tool& t){return (!t.read_only&&t.id!=7&&t.id!=18)||(t.id==14&&!selectedStartup.empty());}
-bool isMutation(const Tool& t){return !t.read_only||(t.id==14&&!selectedStartup.empty());}
+bool requiresAdmin(const Tool& t){return focus_launch::requiresAdmin(t.id,!selectedStartup.empty());}
+bool isMutation(const Tool& t){return focus_launch::mutates(t.id,!selectedStartup.empty());}
 std::string lang(){return m.en?"en":"pt";}
 #ifdef _WIN32
 bool isElevated(){
@@ -268,9 +270,11 @@ void openFolderFromPath(const std::string& path){
 void elevateFocus(Ui& ui,int id){
     if(m.qa||busy())return;
     auto exe=assetDir/L"SpeedDisc-Bambo.exe";
-    std::wstring params=L"--admin-focus "+std::to_wstring(id)+(m.en?L" en":L" pt");
+    if(id<0||id>19)return;
+    std::wstring params=id==0?(m.en?L"--admin-session en":L"--admin-session pt"):L"--admin-focus "+std::to_wstring(id)+(m.en?L" en":L" pt");
     SHELLEXECUTEINFOW info{};info.cbSize=sizeof info;info.fMask=SEE_MASK_NOCLOSEPROCESS;info.lpVerb=L"runas";info.lpFile=exe.c_str();info.lpParameters=params.c_str();info.lpDirectory=assetDir.c_str();info.nShow=SW_SHOWNORMAL;
-    // Windows presents UAC. The elevated instance only opens the review page.
+    // Windows presents UAC. Open the same SpeedDisc at Home, or preselect
+    // a review; CLI selectors and elevation never authorize a mutation.
     if(ShellExecuteExW(&info)){if(info.hProcess)CloseHandle(info.hProcess);worker.close_when_idle();ui.window_close();}
     else engineStatus=tr("A autorização não foi concedida. Nada foi executado.","Authorization not granted. Nothing was executed.");
 }
@@ -313,20 +317,39 @@ void syncWorker(Ui& ui){
         }
         if(workerState.lastEvent=="startup"&&workerState.startupAvailable&&m.selected==14)showStartup=true;
     }
+    // Actual card clicks may queue one read-only inspection while the local
+    // engine connects. CLI preselection and modifying tools never auto-run.
+    const int autoID=pendingReadOnly.tool();
+    switch(pendingReadOnly.take(m.selected,m.category==7,workerState.connected,workerState.ready,workerState.busy||pendingRunTool!=0,workerState.outcomeUnknown)){
+    case focus_launch::AutoAction::Inspection:
+        if(worker.run(autoID,lang(),false)){pendingRunTool=autoID;showResult=false;engineStatus.clear();}
+        else engineStatus=tr("Não foi possível iniciar a análise.","Could not start analysis.");
+        break;
+    case focus_launch::AutoAction::StartupList:
+        showStartup=false;
+        if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");
+        break;
+    default:break;
+    }
     // UI-thread timer, only while worker is active/starting; no worker thread paints UI.
     if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if((id==3||id==15||id==17)&&worker.run(id,lang(),false))pendingRunTool=id;}
-    if(!pollScheduled&&(pendingRunTool!=0||workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
+    if(!pollScheduled&&(pendingReadOnly.pending()||pendingRunTool!=0||workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
         pollScheduled=true;ui.schedule_after(.20f,[&ui]{pollScheduled=false;ui.request_repaint();});
     }
 }
 void triggerRun(Ui& ui){
-    if(busy()||!workerState.ready)return;
     const Tool& t=selected();
-    if(m.qa&&isMutation(t)){engineStatus=tr("Modo de teste: alterações desactivadas.","QA mode: system changes disabled.");return;}
-    if(requiresAdmin(t)&&!workerState.admin){engineStatus=tr("Esta operação exige o SpeedDisc em modo de administrador.","This operation needs SpeedDisc in administrator mode.");return;}
+    // Only the explicit reviewed UI button invokes this function. NeedAdministrator
+    // opens an elevated review; there is no carried consent or auto-run.
+    const auto action=focus_launch::review(t.id,!selectedStartup.empty(),true,workerState.ready,busy(),workerState.admin,m.qa);
+    using Action=focus_launch::ReviewAction;
+    if(action==Action::DeniedQA){engineStatus=tr("Modo de teste: alterações desactivadas.","QA mode: system changes disabled.");return;}
+    if(action==Action::NeedAdministrator){elevateFocus(ui,t.id);return;}
+    if(action==Action::StartupList){pendingReadOnly.cancel();showStartup=false;if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
+    if(action!=Action::Inspection&&action!=Action::ConfirmedChange)return;
+    pendingReadOnly.cancel();
     std::vector<std::string> ids(selectedStartup.begin(),selectedStartup.end());
-    if(t.id==14&&ids.empty()){showStartup=false;if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
-    if(worker.run(std::to_string(t.id),lang(),isMutation(t),winsock&&t.id==19,t.id==14?ids:std::vector<std::string>{})){
+    if(worker.run(std::to_string(t.id),lang(),action==Action::ConfirmedChange,winsock&&t.id==19,t.id==14?ids:std::vector<std::string>{})){
         pendingRunTool=t.id;m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
     }else engineStatus=tr("Não foi possível iniciar. Verifique o estado do motor.","Could not start. Check engine status.");
 }
@@ -402,7 +425,7 @@ const char* shortDescription(int id) {
 }
 void selectCategory(int cat){
     if(busy()){engineStatus=tr("Aguarde a conclusão.","Wait until completion.");return;}
-    m.category=cat;m.simulated=false;engineStatus.clear();
+    pendingReadOnly.cancel();m.category=cat;m.simulated=false;engineStatus.clear();
     if(cat==0){m.selected=3;return;}
     for(auto &t:tools)if(t.category==cat){m.selected=t.id;return;}
 }
@@ -850,6 +873,7 @@ int main(int argc,char**argv){
     m.adminSession=isElevated();
     if(!m.qa)loadPreferences();
     history.setPersistence(!m.qa);history.load();
+    if(argc==3&&std::strcmp(argv[1],"--admin-session")==0){m.category=0;m.en=std::strcmp(argv[2],"en")==0;}
     if(argc>2&&(std::strcmp(argv[1],"--open-tool")==0||std::strcmp(argv[1],"--admin-focus")==0||std::strcmp(argv[1],"--qa-run")==0)){
         int id=std::atoi(argv[2]);if(id<1||id>19)return 9;
         m.category=7;m.selected=id;
