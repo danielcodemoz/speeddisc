@@ -1,59 +1,65 @@
-# SpeedDisc Focus — Windows x64 release candidate
+# SpeedDisc Focus 0.3.0 — unified Windows x64 release candidate
 
-A BamboUI 0.0.2 dashboard with the original Go maintenance workbench.
-Auto scaling is more restrained (100–135%); manual choices 100/110/120/135%.
-All nineteen catalogue entries open their specifically selected native tool
-window. Nothing runs automatically. The original confirmation, per-operation
-UAC, progress, safe startup selection, optional Winsock reset, TXT/PDF
-exports and read-only inspection flow remain in the Go window. This release
-candidate deliberately keeps the two windows separate rather than rewriting
-maintenance commands in the graphics framework.
+Focus is the single maintenance interface. The existing reviewed Go engine runs as
+a same-user headless child through bounded local NDJSON, never automatically
+executes any operation, and enforces its original catalogue, confirmation,
+startup fingerprint, optional Winsock and administrator checks. The Focus review
+page shows actual step progress and detailed report rows in its own window.
+Unknown percentages remain unknown; full TXT/PDF reports are exported only to a
+user-selected new filename. An administrator-required operation requests normal
+Windows UAC for a new instance of the same Focus app, reviews again before
+running, and never silently elevates. No native maintenance review window is
+opened from the Focus dashboard. Windows security prompts are normal OS UI.
 
-## Local build
-The BamboUI Windows x64 SDK v0.0.2 ZIP digest is
+Includes theme + language + zoom, read-only troubleshooting and 90s health
+monitoring while running, optional daily/weekly read-only scheduled inspection
+while running, local bounded operation history, folder-scoped bounded storage
+analysis and exact duplicate candidates, battery/memory/system-drive capacity
+inspection, startup selection/review and recovery center for explicit restore
+points. Startup impact and physical SMART health are not measured. Duplicate
+review never deletes files; review their folder before any separate file action.
+No automatic repair, Windows startup registration, telemetry or background
+network other than enabled official update checks. Updater checks the fixed
+official repo and only newer stable Focus release tags, then validates installer
+size/SHA-256, preserves normal Windows warnings and asks twice before download
+and install. Existing stable console and separate native GUI remain supported.
+
+## Build
+Use official pinned BamboUI Windows x64 SDK v0.0.2, archive SHA-256
 26aa99f668497c1d14546ed54bb65925bc3901f4523535cc271c1d03fbad3451.
-Use x64 MSVC developer PowerShell, Go (go.mod minimum), Python and NSIS 3.
-The Focus RC2 revision uses compact icon buttons, click-to-review packages, Settings, About, Troubleshoot and optional background health alerts. Health checks do not modify Windows; update checks use the official GitHub release channel only and require explicit consent before download and normal installer launch. The updater offers only strictly newer official Focus stable tags. There is no autostart, silent install or telemetry. Use the standard Go GUI builder and the separate Focus updater builder.
+Use x64 MSVC, Go per go.mod, Python/Pillow, NSIS 3. Build and test on a
+disposable Windows machine. Do not run modifying operations on the user's PC.
 
 ```powershell
 go test -tags speeddiscgui ./...
 go test ./...
 .\experimental\bamboui\build-win.ps1 -Sdk <verified-sdk> -Output <new-output-folder>
 python scripts/build-gui.py --output <new-output-folder>/SpeedDisc-GUI.exe
-go test ./cmd/speeddisc-focus-update
 go build -trimpath -ldflags '-H=windowsgui -s -w' -o <new-output-folder>/SpeedDisc-Focus-Update.exe ./cmd/speeddisc-focus-update
 python experimental/bamboui/setup-artwork.py <new-output-folder>
 python experimental/bamboui/stage-runtime.py --payload <new-output-folder> --runtime-dir <verified-runtime-directory> --enhanced
 makensis /DPAYLOAD=<new-output-folder> /DOUTPUT=<new-output-file.exe> experimental/bamboui/setup.nsi
 ```
 
-Before running the staging step, prepare a separate runtime directory with all
-11 files enumerated by `payload-rc2.json`: the DXC pair, five CRT DLLs,
-OpenSSL pair, OpenSSL licence and producer notices. The manifest records the
-exact observed RC2 bytes, hashes, versions and provenance clues. Obtain or
-verify these from authorised redistributable distributions; the earlier
-producer's local matches are not proof of redistribution clearance. The helper
-checks all eleven sources and existing destinations before copying only absent
-files, validates pinned inputs and reports all 22 actual enhanced payload hashes (21 for the previous RC2 snapshot). Use
-`--payload <existing-payload> --exact-rc2 --setup <existing-setup>` without
-`--runtime-dir` to verify the unchanged private candidate without writes.
-Changes to compiler versions, libraries, notices, binaries or README require a
-fresh inventory, release qualification and digest; never silently ship a
-different Setup. Review SDK transitive notices and Microsoft redistribution terms. Core MIT; BamboUI
-Apache-2.0; other upstream terms apply. The Setup is a single downloadable
-EXE installing local application files per user with optional Desktop shortcut.
-The old console and portable packages remain untouched. No operation runs
-during installation. For isolated setup QA, /QA /S /D=<new test-only folder>
-suppresses shortcut and registry integration. Do not use this switch for
-normal installations. Never test destructive operations on a user's machine.
+The runtime directory contains the eleven exact files enumerated in the
+previous RC2 manifest. Check the official redistribution terms and the bundled
+third-party notices; matching local producer files does not establish rights.
+The script stages only missing verified runtime files and emits new actual
+hashes. Use a fresh candidate manifest for each Setup that is accepted for
+release. Original MIT and BamboUI Apache-2.0 notices are included; transitive
+runtime/SDK notice completeness is still a release gate.
 
---catalog-check checks the catalogue; --render path.ppm width height light pt
-renders the dashboard in a GPU-compatible environment. --open-tool 3 en opens
-the specific review window and does not run any operation. Verify installation,
-uninstallation, read-only inspection, synthetic clean/report regression,
-standard-user confirmation and explicit UAC on a disposable Windows machine
-before a stable release. GPU/DPI compatibility and all modifying operations
-require further acceptance. Do not describe a release candidate as fully certified.
-
-### Focus UI and QA
-`--qa-ui` opens the new UI without reading/writing preferences, scheduling background checks or sending monitor alerts. `--render path.ppm width height light pt zoomMode page` also does not start background workers. Pages 0–6 are Home, Packages, Cleanup, Diagnostics, Advanced, Settings and About. Health and updater settings are saved only after a user changes a setting. The installer refuses locked Focus/review executable files before replacement; confirm this and the ordinary per-user setup in disposable Windows before distribution. Keep the previous exact candidate inventory unchanged; the enhanced build requires a fresh digest and acceptance.
+## QA
+`--qa-ui` prevents repair actions and automatic checks, and does not persist
+preferences/history. `--qa-run 3` explicitly exercises the real read-only tool in
+Focus without user interaction or modifications; only IDs 3, 15 and 17 are
+permitted in QA auto-run. `--open-tool 3 en` opens the same Focus review page,
+never automatically starts a command. `--render path.ppm width height light pt
+zoomMode page [tool]` is offscreen and read-only; pages 0–11 correspond to Home,
+Packages, Cleanup, Diagnostics, Advanced, Settings, About, Workbench, History,
+Storage, Hardware, Recovery. `/QA /S /D=<fresh-test-folder>` Setup skips registry
+and shortcuts. Normal-mode installation and upgrades must be validated
+in disposable standard-user Windows, as must real modifying tool operations,
+UAC, keyboard/DPI, startup selection, alert delivery, long-running memory and
+background behaviour, update download/installation, and uninstallation
+preserving unrelated user files. Do not certify or publish before these gates.

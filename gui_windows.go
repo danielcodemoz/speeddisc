@@ -1129,6 +1129,10 @@ func monitorWorkArea(hwnd uintptr) dRect {
 	return dRect{R: int32(w), B: int32(h)}
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--focus-worker" {
+		focusWorkerMain()
+		return
+	}
 	runtime.LockOSThread()
 	dpiInit := dUser.NewProc("SetProcessDpiAwarenessContext")
 	if dpiInit.Find() == nil {

@@ -1,4 +1,4 @@
-// SpeedDisc Focus: BamboUI launcher and existing reviewed native tool windows.
+// SpeedDisc Focus: unified BamboUI workstation with reviewed engine IPC.
 #include <bamboo/bamboo.hpp>
 #include <bamboo/core/embedded.hpp>
 #include <algorithm>
@@ -15,6 +15,9 @@
 #include <condition_variable>
 #include <thread>
 #include <chrono>
+#include <sstream>
+#include <iomanip>
+#include <set>
 #include "catalog.hpp"
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -22,16 +25,23 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shobjidl.h>
+#include <commctrl.h>
+#include <objbase.h>
+#pragma comment(lib,"ole32.lib")
+#pragma comment(lib,"uuid.lib")
+#pragma comment(lib,"comctl32.lib")
 #pragma comment(lib,"shell32.lib")
 #pragma comment(lib,"user32.lib")
 #pragma comment(lib,"advapi32.lib")
 #endif
 #include "health.hpp"
+#include "focus_worker.hpp"
+#include "focus_history.hpp"
 using namespace bamboo;
 namespace {
 struct Model {
-    bool en=false, light=true, measured=false, simulated=false, monitor=true, autoUpdates=true, qa=false;
-    int category=0, selected=3, zoomMode=0;
+    bool en=false, light=true, measured=false, simulated=false, monitor=true, autoUpdates=true, qa=false, offscreen=false, adminSession=false;
+    int category=0, selected=3, zoomMode=0, previousPage=0, resultPage=0, startupPage=0, historyPage=0;
     double ramTotal=0, ramFree=0, diskTotal=0, diskFree=0;
     bool ramOK=false,diskOK=false;
 } m;
@@ -45,10 +55,19 @@ float chooseScale(float width,float height,int mode){
 }
 std::filesystem::path assetDir;
 std::string logoPath;
-#ifdef _WIN32
-HANDLE engineHandle=nullptr;
-#endif
 std::string engineStatus, updStatus;
+focus_worker::Client worker;
+focus_worker::Snapshot workerState;
+focus_history::Store history;
+std::uint64_t cachedRevision=~std::uint64_t(0);
+std::string recordedRun;
+std::set<std::string> selectedStartup;
+bool winsock=false, pollScheduled=false, initUI=false, readyRequested=false, showResult=false,showStartup=false;
+int qaRun=0;
+std::string scheduledStatus;
+std::filesystem::path selectedFolder;
+std::mutex scheduledMutex;
+std::vector<focus_health::Finding> scheduledFindings;
 focus_health::Monitor monitor;
 std::vector<focus_health::Finding> manualFindings;
 bool scanned=false;
@@ -62,7 +81,7 @@ HANDLE updaterHandle=nullptr;
 struct Palette {Color bg,side,card,line,ink,dim,accent,soft,accentInk,gold,heroA,heroB;};
 Palette palette() {
     if(m.light) return {rgb(0xf5f1e9),rgb(0x10382d),rgb(0xfbF8f0),rgb(0xd9d0c1),rgb(0x142d24),rgb(0x505951),rgb(0x155640),rgb(0xe7eddb),rgb(0xffffff),rgb(0xc28b39),rgb(0xf5f1e9),rgb(0xede6d7)};
-    return {rgb(0x151e1b),rgb(0x0e3025),rgb(0x202c25),rgb(0x3d4c41),rgb(0xf5f0e5),rgb(0xbbc7b8),rgb(0x9ed9b4),rgb(0x304739),rgb(0x10291d),rgb(0xeeb86b),rgb(0x151e1b),rgb(0x29372c)};
+    return {rgb(0x142129),rgb(0x10352d),rgb(0x1d3034),rgb(0x405b5b),rgb(0xf1f4ed),rgb(0xb6c9c6),rgb(0x90dbb5),rgb(0x294d49),rgb(0x102923),rgb(0xeeb86b),rgb(0x1b3532),rgb(0x263847)};
 }
 const char* tr(const char* pt,const char* en){return m.en?en:pt;}
 std::string title(const Tool& t){return m.en?t.en:t.pt;}
@@ -74,7 +93,7 @@ Element button(Ui& ui,std::string s,Color bg,Color fg,std::function<void()> acti
     auto b=ui.components().create("button",ui,p).bg(bg).text_color(fg);
     b.on_click([action=std::move(action),&ui]{action();ui.request_repaint();}); return b;
 }
-Element panel(const Palette& p) {return col().bg(p.card).border(S(1),p.line).rounded(S(15)).p(S(20)).gap(S(12));}
+Element panel(const Palette& p) {auto v=col().bg(p.card).border(S(1),p.line).rounded(S(15)).p(S(20)).gap(S(12));if(!m.light)v.bg_gradient(p.card,rgb(0x233a3d),35);return v;}
 Element icon(std::string path,const char* colour,float sz=25) {
     std::string s="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\""+std::string(colour)+"\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">"+path+"</svg>";
     return div().size(L(sz),L(sz)).shrink(0).icon_svg(s);
@@ -94,14 +113,14 @@ void loadPreferences(){
 }
 void savePreferences(){
 #ifdef _WIN32
-    if(m.qa)return;const wchar_t* key=L"Software\\DanielPro\\SpeedDiscFocus\\Preferences";
+    if(m.qa||m.adminSession)return;const wchar_t* key=L"Software\\DanielPro\\SpeedDiscFocus\\Preferences";
     auto write=[&](const wchar_t* name,DWORD d){RegSetKeyValueW(HKEY_CURRENT_USER,key,name,REG_DWORD,&d,sizeof d);};
     write(L"English",m.en);write(L"Light",m.light);write(L"Monitor",m.monitor);write(L"AutomaticUpdates",m.autoUpdates);write(L"Zoom",m.zoomMode);
 #endif
 }
 void applyPreferences(){
-    updateEnabled.store(m.autoUpdates);updateEnglish.store(m.en);
-    if(!m.qa){monitor.set_language(m.en);if(m.monitor&&!monitor.enabled())monitor.start(m.en);else if(!m.monitor&&monitor.enabled())monitor.stop();}
+    updateEnabled.store(m.autoUpdates&&!m.adminSession);updateEnglish.store(m.en);
+    if(!m.qa&&!m.adminSession){monitor.set_language(m.en);if(m.monitor&&!monitor.enabled())monitor.start(m.en);else if(!m.monitor&&monitor.enabled())monitor.stop();}
     savePreferences();schedulerWake.notify_all();
 }
 bool launchUpdate(bool quiet,bool en){
@@ -110,7 +129,7 @@ bool launchUpdate(bool quiet,bool en){
     if(updaterHandle){if(WaitForSingleObject(updaterHandle,0)==WAIT_TIMEOUT)return false;CloseHandle(updaterHandle);updaterHandle=nullptr;}
     auto exe=assetDir/L"SpeedDisc-Focus-Update.exe";std::error_code ec;
     if(!std::filesystem::is_regular_file(exe,ec))return false;
-    std::wstring args=L"\""+exe.wstring()+L"\" "+(quiet?L"--quiet":L"--check")+L" --version 0.2.0 --lang "+(en?L"en":L"pt");
+    std::wstring args=L"\""+exe.wstring()+L"\" "+(quiet?L"--quiet":L"--check")+L" --version 0.3.0 --lang "+(en?L"en":L"pt");
     STARTUPINFOW si{};si.cb=sizeof si;PROCESS_INFORMATION pi{};
     if(!CreateProcessW(exe.c_str(),args.data(),nullptr,nullptr,FALSE,0,nullptr,assetDir.c_str(),&si,&pi))return false;
     CloseHandle(pi.hThread);updaterHandle=pi.hProcess;return true;
@@ -122,14 +141,30 @@ void scheduleUpdates(){
     updateScheduler=std::thread([]{
         std::unique_lock<std::mutex> lock(schedulerMutex);
         auto due=std::chrono::steady_clock::now()+std::chrono::seconds(20);
+        focus_health::TrayNotice reminder;
+        bool shown=false;
         while(!ending.load()){
-            if(!updateEnabled.load()){schedulerWake.wait(lock,[]{return ending.load()||updateEnabled.load();});due=std::chrono::steady_clock::now()+std::chrono::seconds(20);continue;}
-            if(schedulerWake.wait_until(lock,due,[]{return ending.load()||!updateEnabled.load();}))continue;
-            lock.unlock();launchUpdate(true,updateEnglish.load());lock.lock();due=std::chrono::steady_clock::now()+std::chrono::hours(12);
+            schedulerWake.wait_for(lock,std::chrono::seconds(20),[]{return ending.load();});
+            if(ending.load())break;
+            lock.unlock();
+            try {
+            if(shown){reminder.clear();shown=false;}
+            auto now=std::chrono::steady_clock::now();
+            if(updateEnabled.load()&&now>=due){launchUpdate(true,updateEnglish.load());due=now+std::chrono::hours(12);}
+            if(!worker.snapshot().busy&&history.claimDue(focus_history::now())){
+                auto results=focus_health::scan();int attention=0;
+                for(auto &f:results)if(f.severity==1||f.severity==2)++attention;
+                {std::lock_guard<std::mutex> guard(scheduledMutex);scheduledFindings=results;}
+                focus_health::Finding f{1,0,"Diagnóstico programado: "+std::to_string(attention)+" alertas","Scheduled check: "+std::to_string(attention)+" alerts","Consulta local concluída.","Local check complete.","scheduled"};
+                shown=reminder.notify({f},updateEnglish.load());
+            }
+            }catch(...){ /* Optional background diagnostics must never crash Focus. */ }
+            lock.lock();
         }
+        reminder.clear();
     });
 }
-void manualUpdate(){updStatus=launchUpdate(false,m.en)?tr("Verificação aberta.","Update check opened."):tr("O actualizador já está aberto ou indisponível.","Updater already open or unavailable.");}
+void manualUpdate(){if(m.adminSession){updStatus=tr("Reabra o SpeedDisc normalmente para actualizar.","Reopen SpeedDisc normally to update.");return;}updStatus=launchUpdate(false,m.en)?tr("Verificação aberta.","Update check opened."):tr("O actualizador já está aberto ou indisponível.","Updater already open or unavailable.");}
 void openPortfolio(){
 #ifdef _WIN32
     ShellExecuteW(nullptr,L"open",L"https://danielpro.dev",nullptr,nullptr,SW_SHOWNORMAL);
@@ -149,7 +184,7 @@ void setWindowBrand(){
     HICON smallIcon=(HICON)LoadImageW(app,MAKEINTRESOURCEW(101),IMAGE_ICON,GetSystemMetrics(SM_CXSMICON),GetSystemMetrics(SM_CYSMICON),LR_SHARED);
     for(int i=0;i<120&&!ending.load();++i){
         HWND w=nullptr;EnumWindows(identifyWindow,reinterpret_cast<LPARAM>(&w));
-        if(w){DWORD_PTR result=0;
+        if(w){DWORD_PTR result=0;ShowWindowAsync(w,SW_MAXIMIZE);
             if(big){SetClassLongPtrW(w,GCLP_HICON,reinterpret_cast<LONG_PTR>(big));SendMessageTimeoutW(w,WM_SETICON,ICON_BIG,(LPARAM)big,SMTO_ABORTIFHUNG,1000,&result);}
             if(smallIcon){SetClassLongPtrW(w,GCLP_HICONSM,reinterpret_cast<LONG_PTR>(smallIcon));SendMessageTimeoutW(w,WM_SETICON,ICON_SMALL,(LPARAM)smallIcon,SMTO_ABORTIFHUNG,1000,&result);}
             return;}
@@ -169,33 +204,140 @@ void measure() {
     }
 #endif
 }
-// Only opens the existing reviewed operation window. No shell, privilege
-// escalation or automatic execution.
-bool openTool(int id,bool en,bool light){
-    if(id<1||id>19)return false;
-#ifdef _WIN32
-    if(engineHandle){
-        if(WaitForSingleObject(engineHandle,0)==WAIT_TIMEOUT){
-            engineStatus=tr("A janela de ferramentas já está aberta.","The tool window is already open.");return false;
-        }
-        CloseHandle(engineHandle);engineHandle=nullptr;
+bool busy(){return worker.snapshot().busy;}
+void ensureWorker(){
+    if(m.offscreen)return;
+    auto state=worker.snapshot();
+    if(!state.connected&&!state.busy&&!state.outcomeUnknown){
+        const auto exe=assetDir/"SpeedDisc-GUI.exe";
+        if(!worker.start(exe))engineStatus=tr("Não foi possível iniciar o motor.","Unable to start the engine.");
     }
-    const auto exe=assetDir/L"SpeedDisc-GUI.exe";
-    std::error_code ec;
-    if(!std::filesystem::is_regular_file(exe,ec)){
-        engineStatus=tr("Motor indisponível. Reinstale o SpeedDisc.","Engine unavailable. Reinstall SpeedDisc.");return false;
-    }
-    std::wstring args=L"\""+exe.wstring()+L"\" --focus="+std::to_wstring(id)+(en?L" --lang=en":L" --lang=pt")+(light?L" --light":L"");
-    STARTUPINFOW si{};si.cb=sizeof si;si.dwFlags=STARTF_USESHOWWINDOW;si.wShowWindow=SW_SHOWNORMAL;PROCESS_INFORMATION pi{};
-    if(!CreateProcessW(exe.c_str(),args.data(),nullptr,nullptr,FALSE,0,nullptr,assetDir.c_str(),&si,&pi)){
-        engineStatus=tr("Não foi possível abrir a ferramenta.","Could not open the tool.");return false;
-    }
-    CloseHandle(pi.hThread);engineHandle=pi.hProcess;
-    engineStatus=tr("Ferramenta aberta. Confirme nessa janela.","Tool opened. Review it in that window.");return true;
-#else
-    engineStatus=tr("Motor disponível apenas no Windows.","Engine available on Windows only.");return false;
-#endif
 }
+void goPage(int page){
+    if(busy()){engineStatus=tr("Aguarde a conclusão da operação actual.","Wait for the current operation to finish.");return;}
+    m.category=page;engineStatus.clear();
+    if(page==9||page==10)ensureWorker();
+}
+bool openTool(int id,bool, bool){
+    if(id<1||id>19||busy())return false;
+    if(m.category!=7)m.previousPage=m.category;
+    m.category=7;m.selected=id;winsock=false;selectedStartup.clear();showResult=false;showStartup=false;m.resultPage=0;m.startupPage=0;engineStatus.clear();
+    ensureWorker();return true;
+}
+bool requiresAdmin(const Tool& t){return (!t.read_only&&t.id!=7&&t.id!=18)||(t.id==14&&!selectedStartup.empty());}
+bool isMutation(const Tool& t){return !t.read_only||(t.id==14&&!selectedStartup.empty());}
+std::string lang(){return m.en?"en":"pt";}
+#ifdef _WIN32
+bool isElevated(){
+    HANDLE token=nullptr;if(!OpenProcessToken(GetCurrentProcess(),TOKEN_QUERY,&token))return false;
+    TOKEN_ELEVATION e{};DWORD got=0;bool admin=GetTokenInformation(token,TokenElevation,&e,sizeof e,&got)&&e.TokenIsElevated;CloseHandle(token);return admin;
+}
+std::string utf8(const std::filesystem::path& p){auto u=p.u8string();return std::string(u.begin(),u.end());}
+std::filesystem::path pathUTF8(const std::string& s){return std::filesystem::u8path(s);}
+std::filesystem::path pickPath(bool folder,const char* format){
+    std::filesystem::path out;
+    HRESULT init=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED|COINIT_DISABLE_OLE1DDE);
+    if(FAILED(init))return out;
+    IFileDialog* picker=nullptr;
+    HRESULT hr=CoCreateInstance(folder?CLSID_FileOpenDialog:CLSID_FileSaveDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker));
+    if(SUCCEEDED(hr)&&picker){
+        FILEOPENDIALOGOPTIONS options=0;picker->GetOptions(&options);
+        picker->SetOptions(options|FOS_FORCEFILESYSTEM|FOS_PATHMUSTEXIST|(folder?FOS_PICKFOLDERS:0));
+        if(folder){picker->SetTitle(m.en?L"Choose folder to inspect":L"Escolher pasta a analisar");}
+        else {
+            bool pdf=std::strcmp(format,"pdf")==0;
+            COMDLG_FILTERSPEC spec{pdf?L"PDF":L"Text",pdf?L"*.pdf":L"*.txt"};
+            picker->SetFileTypes(1,&spec);picker->SetDefaultExtension(pdf?L"pdf":L"txt");
+            picker->SetFileName(pdf?L"SpeedDisc-report.pdf":L"SpeedDisc-report.txt");
+            picker->SetTitle(m.en?L"Save a new report":L"Guardar novo relatório");
+        }
+        HWND owner=nullptr;EnumWindows(identifyWindow,reinterpret_cast<LPARAM>(&owner));
+        if(SUCCEEDED(picker->Show(owner))){
+            IShellItem* item=nullptr;if(SUCCEEDED(picker->GetResult(&item))&&item){
+                PWSTR value=nullptr;if(SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&value))&&value){out=value;CoTaskMemFree(value);}item->Release();
+            }
+        }picker->Release();
+    }
+    CoUninitialize();return out;
+}
+void openFolderFromPath(const std::string& path){
+    std::error_code ec;auto p=pathUTF8(path);auto parent=p.parent_path();
+    if(parent.empty()||!std::filesystem::is_directory(parent,ec))return;
+    ShellExecuteW(nullptr,L"open",parent.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+}
+void elevateFocus(Ui& ui,int id){
+    if(m.qa||busy())return;
+    auto exe=assetDir/L"SpeedDisc-Bambo.exe";
+    std::wstring params=L"--admin-focus "+std::to_wstring(id)+(m.en?L" en":L" pt");
+    SHELLEXECUTEINFOW info{};info.cbSize=sizeof info;info.fMask=SEE_MASK_NOCLOSEPROCESS;info.lpVerb=L"runas";info.lpFile=exe.c_str();info.lpParameters=params.c_str();info.lpDirectory=assetDir.c_str();info.nShow=SW_SHOWNORMAL;
+    // Windows presents UAC. The elevated instance only opens the review page.
+    if(ShellExecuteExW(&info)){if(info.hProcess)CloseHandle(info.hProcess);worker.close_when_idle();ui.window_close();}
+    else engineStatus=tr("A autorização não foi concedida. Nada foi executado.","Authorization not granted. Nothing was executed.");
+}
+LRESULT CALLBACK closeGuard(HWND wnd,UINT message,WPARAM w,LPARAM l,UINT_PTR id,DWORD_PTR){
+    if(message==WM_CLOSE&&busy()){
+        MessageBoxW(wnd,m.en?L"A maintenance or inspection operation is in progress. Wait until it finishes.":L"Está a decorrer uma operação. Aguarde até terminar.",L"SpeedDisc",MB_OK|MB_ICONINFORMATION);return 0;
+    }
+    if(message==WM_NCDESTROY)RemoveWindowSubclass(wnd,closeGuard,id);
+    return DefSubclassProc(wnd,message,w,l);
+}
+void installGuard(Ui& ui,int attempt=0){
+    HWND wnd=nullptr;EnumWindows(identifyWindow,reinterpret_cast<LPARAM>(&wnd));
+    if(wnd){SetWindowSubclass(wnd,closeGuard,1,0);return;}
+    if(attempt<20)ui.schedule_after(.1f,[&ui,attempt]{installGuard(ui,attempt+1);});
+}
+#else
+std::string utf8(const std::filesystem::path& p){return p.string();}
+std::filesystem::path pickPath(bool,const char*){return {};}
+void openFolderFromPath(const std::string&){}
+void elevateFocus(Ui&,int){}
+bool isElevated(){return false;}
+#endif
+std::string lang();
+void syncWorker(Ui& ui){
+    if(m.offscreen)return;
+    if(worker.revision()!=cachedRevision){
+        workerState=worker.snapshot();cachedRevision=workerState.revision;
+        if(workerState.lastEvent=="result"&&workerState.result.available){
+            auto& r=workerState.result;
+            std::string signature=r.started+"|"+r.title+"|"+std::to_string(r.durationMS);
+            if(signature!=recordedRun){
+                recordedRun=signature;showResult=true;
+                int status=(r.status=="Concluído"||r.status=="Completed")?0:(r.status=="Concluído com ressalvas"||r.status=="Completed with issues")?1:(r.status=="Falhou"||r.status=="Failed")?2:3;
+                if(!history.append({focus_history::now(),m.selected,status,r.durationMS,r.bytesFreed}))engineStatus=tr("Não foi possível guardar o histórico local.","Could not save local history.");
+            }
+        }
+        if(workerState.lastEvent=="startup"&&workerState.startupAvailable&&m.selected==14)showStartup=true;
+    }
+    // UI-thread timer, only while worker is active/starting; no worker thread paints UI.
+    if(qaRun>0&&m.qa&&workerState.ready&&!workerState.busy){const int id=qaRun;qaRun=0;if(id==3||id==15||id==17)worker.run(id,lang(),false);}
+    if(!pollScheduled&&(workerState.busy||(workerState.connected&&!workerState.ready)||((m.category==7||m.category==9||m.category==10)&&worker.revision()!=cachedRevision))){
+        pollScheduled=true;ui.schedule_after(.20f,[&ui]{pollScheduled=false;ui.request_repaint();});
+    }
+}
+void triggerRun(Ui& ui){
+    if(busy()||!workerState.ready)return;
+    const Tool& t=selected();
+    if(m.qa&&isMutation(t)){engineStatus=tr("Modo de teste: alterações desactivadas.","QA mode: system changes disabled.");return;}
+    if(requiresAdmin(t)&&!workerState.admin){engineStatus=tr("Esta operação exige o SpeedDisc em modo de administrador.","This operation needs SpeedDisc in administrator mode.");return;}
+    std::vector<std::string> ids(selectedStartup.begin(),selectedStartup.end());
+    if(t.id==14&&ids.empty()){showStartup=false;if(!worker.startup(lang()))engineStatus=tr("Não foi possível listar o arranque.","Could not list startup items.");return;}
+    if(worker.run(std::to_string(t.id),lang(),isMutation(t),winsock&&t.id==19,t.id==14?ids:std::vector<std::string>{})){
+        m.resultPage=0;showResult=false;engineStatus.clear();selectedStartup.clear();
+    }else engineStatus=tr("Não foi possível iniciar. Verifique o estado do motor.","Could not start. Check engine status.");
+}
+void saveResult(const char* fmt){
+    if(!showResult||!workerState.result.available||busy())return;
+    auto file=pickPath(false,fmt);
+    if(!file.empty()&&!worker.export_report(fmt,file))engineStatus=tr("Falha ao pedir exportação.","Could not request export.");
+}
+void chooseScanFolder(){
+    auto folder=pickPath(true,"");if(!folder.empty())selectedFolder=folder;
+}
+void scanFolder(){
+    if(!selectedFolder.empty()&&!busy()&&workerState.ready&&!worker.storage(selectedFolder,lang()))engineStatus=tr("Não foi possível iniciar a análise.","Could not start analysis.");
+}
+void checkHardware(){if(!busy()&&workerState.ready&&!worker.hardware(lang()))engineStatus=tr("Não foi possível consultar o equipamento.","Could not inspect hardware.");}
 std::string gib(double x){char b[32];std::snprintf(b,sizeof b,"%.1f GiB",x);return b;}
 
 const char* navIcon(int i){
@@ -255,6 +397,7 @@ const char* shortDescription(int id) {
     }
 }
 void selectCategory(int cat){
+    if(busy()){engineStatus=tr("Aguarde a conclusão.","Wait until completion.");return;}
     m.category=cat;m.simulated=false;engineStatus.clear();
     if(cat==0){m.selected=3;return;}
     for(auto &t:tools)if(t.category==cat){m.selected=t.id;return;}
@@ -262,6 +405,7 @@ void selectCategory(int cat){
 Element selectCard(Ui& ui,const Palette& p,const Tool& t,float h,float width){
     const bool active=t.id==m.selected;
     auto card=col().w(L(width)).h(L(h)).shrink(0).rounded(S(14)).p(S(14)).gap(S(10)).bg(active?p.soft:p.card).border(S(active?2:1),active?p.accent:p.line);
+    if(!m.light)card.bg_gradient(active?p.soft:p.card,active?rgb(0x365b53):rgb(0x253b43),18);
     auto iconBox=div().size(L(47),L(47)).rounded(S(12)).bg(active?(m.light?rgb(0xdce6cd):rgb(0x41614c)):(m.light?rgb(0xeee7d9):rgb(0x2c3b30))).items_center().justify_center();
     const int ic=t.id==1?2:t.id==2?4:t.id==3?3:t.id==4?1:t.category;
     iconBox.child(icon(navIcon(ic),iconColor(),29));
@@ -299,15 +443,223 @@ Element settingRow(Ui& ui,const Palette& p,std::string titleText,std::string des
     line.child(chip(ui,p,key,value,actionIcon(5),std::move(action),primary).w(L(146)));
     return line;
 }
+std::string displayBytes(std::int64_t n){if(n<0)return "—";double v=double(n);const char* units[]={"B","KiB","MiB","GiB","TiB"};int i=0;while(v>=1024&&i<4){v/=1024;++i;}char b[64];std::snprintf(b,sizeof b,i==0?"%.0f %s":"%.1f %s",v,units[i]);return b;}
+std::string elapsed(std::int64_t ms){if(ms<0)return "—";char b[64];std::snprintf(b,sizeof b,"%.1f s",double(ms)/1000.0);return b;}
+Element statusNote(const Palette& p,std::string caption,std::string msg){auto n=panel(p).gap(S(6)).p(S(14));n.child(label(caption,18,p.ink,700)).child(label(msg,16,p.dim));return n;}
+Element progressPanel(Ui& ui,const Palette& p){
+    auto box=panel(p).gap(S(9)).p(S(14));
+    auto progress=workerState.progress;
+    bool isBusy=workerState.busy;
+    box.child(row().items_center().gap(S(10)).child(icon(actionIcon(10),iconColor(),25)).child(label(isBusy?tr("Operação em curso","Operation in progress"):tr("Processo registado","Recorded process"),20,p.ink,750)));
+    if(!progress.label.empty())box.child(label(progress.label,17,p.ink,600));
+    if(progress.total>0)box.child(label(tr("Etapa ","Step ")+std::to_string(progress.step)+"/"+std::to_string(progress.total),15,p.dim));
+    if(progress.percent>=0&&progress.percent<=100){
+        box.child(row().items_center().gap(S(10)).child(div().h(L(12)).grow().rounded(S(6)).bg(p.soft).child(div().w(pct(float(progress.percent))).h(L(12)).rounded(S(6)).bg(p.accent))).child(label(std::to_string(progress.percent)+"%",16,p.accent,700)));
+    }else box.child(label(isBusy?tr("Percentagem não disponibilizada pelo motor; acompanhe as etapas reais.","Percent not reported by the engine; follow the actual steps."):tr("Aguardou os resultados do motor.","Waited for engine results."),15,p.dim));
+    if(!workerState.progressLog.empty()){
+        box.child(label(tr("Registo das etapas","Step log"),17,p.ink,700));
+        auto log=col().gap(S(8)).h(L(120)).scroll_enabled(true).scroll_key("operation-log");
+        size_t first=workerState.progressLog.size()>100?workerState.progressLog.size()-100:0;
+        for(size_t i=first;i<workerState.progressLog.size();++i){
+            const auto& q=workerState.progressLog[i];std::string prefix=q.total>0?std::to_string(q.step)+"/"+std::to_string(q.total):"•";
+            log.child(row().gap(S(8)).child(label(prefix,14,p.accent,700).w(L(64))).child(label(q.label+(q.percent>=0?" · "+std::to_string(q.percent)+"%":""),14,p.dim).grow().min_w(L(0))));
+        }box.child(log);
+    }
+    if(isBusy)box.child(label(tr("Pode minimizar a janela. Aguarde antes de fechar ou iniciar outra tarefa.","You can minimize the window. Wait before closing or starting another task."),14,p.dim));
+    return box;
+}
+Element pageControls(Ui& ui,const Palette& p,std::string key,int& page,int pages){
+    auto c=row().items_center().gap(S(8));
+    c.child(chip(ui,p,key+"prev",tr("Anterior","Previous"),actionIcon(0),[&page]{if(page>0)--page;}).w(L(120)));
+    c.child(label(std::to_string(page+1)+" / "+std::to_string(std::max(1,pages)),15,p.dim,600));
+    c.child(chip(ui,p,key+"next",tr("Seguinte","Next"),actionIcon(0),[&page,pages]{if(page+1<pages)++page;}).w(L(120)));
+    return c;
+}
+Element resultPanel(Ui& ui,const Palette& p){
+    auto& r=workerState.result;auto box=panel(p).gap(S(10)).p(S(16));
+    box.child(row().gap(S(12)).items_center().child(icon(actionIcon(3),iconColor(),26)).child(label(r.title,23,p.ink,750).grow().min_w(L(0))).child(label(r.status,16,p.accent,700)));
+    box.child(label(tr("Duração: ","Duration: ")+elapsed(r.durationMS)+(r.bytesFreed>=0?tr(" · Bytes de ficheiros removidos: "," · Logical file bytes removed: ")+displayBytes(r.bytesFreed):""),15,p.dim));
+    if(r.rowsOmitted>0)box.child(label(tr("Alguns registos não são mostrados na interface. Exporte o relatório completo.","Some entries are not displayed. Export the complete report."),15,p.gold,600));
+    const int perPage=12;int pages=std::max(1,(int(r.rows.size())+perPage-1)/perPage);m.resultPage=std::clamp(m.resultPage,0,pages-1);
+    for(int i=m.resultPage*perPage;i<std::min(int(r.rows.size()),(m.resultPage+1)*perPage);++i){
+        auto line=col().gap(S(4)).p(S(10)).rounded(S(9)).bg(i%2?p.card:p.soft);
+        line.child(label(r.rows[i].label,14,p.accent,650)).child(label(r.rows[i].value,15,p.ink));box.child(line);
+    }
+    if(pages>1)box.child(pageControls(ui,p,"result-pages",m.resultPage,pages));
+    if(!workerState.busy)box.child(row().gap(S(10)).child(chip(ui,p,"export-txt",tr("Exportar TXT","Export TXT"),actionIcon(7),[]{saveResult("txt");}).w(L(150))).child(chip(ui,p,"export-pdf",tr("Exportar PDF","Export PDF"),actionIcon(7),[]{saveResult("pdf");}).w(L(150))));
+    if(workerState.exportResult.available){
+        auto e=workerState.exportResult;box.child(label(e.ok?tr("Relatório guardado: ","Report saved: ")+e.path:tr("Não foi possível exportar: ","Could not export: ")+e.error,15,e.ok?p.accent:p.gold,600));
+    }
+    return box;
+}
+Element workbench(Ui& ui,const Palette& p){
+    auto t=selected();auto workspace=col().gap(S(13)).min_w(L(0));
+    auto head=row().items_center().gap(S(12));
+    head.child(chip(ui,p,"back-review",tr("Voltar","Back"),actionIcon(0),[]{if(!busy()){m.category=m.previousPage==7?0:m.previousPage;engineStatus.clear();}}).w(L(105)));
+    head.child(label(tr("Ferramenta","Tool"),28,p.ink,760).grow().min_w(L(0)));
+    if(workerState.admin)head.child(label(tr("Administrador","Administrator"),15,p.gold,700));
+    workspace.child(head);
+    auto review=panel(p).gap(S(12)).p(S(18));
+    review.child(row().items_center().gap(S(14)).child(div().size(L(58),L(58)).rounded(S(13)).bg(p.soft).items_center().justify_center().child(icon(navIcon(t.id==3?3:t.category),iconColor(),33))).child(col().grow().min_w(L(0)).gap(S(4)).child(label(title(t),27,p.ink,780)).child(label(isMutation(t)?tr("Alteração · confirmação obrigatória","Change · confirmation required"):tr("Só leitura","Read only"),15,p.accent,700))));
+    review.child(label(detail(t),17,p.dim));
+    if(t.id==19){
+        review.child(label(tr("Opcional: repor Winsock pode exigir reinício e afectar temporariamente a ligação.","Optional: resetting Winsock may require reboot and temporarily affect connectivity."),16,p.dim));
+        if(!workerState.busy)review.child(chip(ui,p,"winsock-opt",winsock?tr("Winsock incluido","Winsock included"):tr("Winsock desligado","Winsock off"),actionIcon(5),[]{winsock=!winsock;},winsock).w(L(190)));
+    }
+    if(workerState.outcomeUnknown){
+        review.child(statusNote(p,tr("Resultado desconhecido","Unknown outcome"),tr("A ligação ao motor foi interrompida. Não repita automaticamente uma operação; confirme o estado do Windows.","Engine connection was interrupted. Do not automatically repeat an operation; check Windows state.")));
+    }else if(!workerState.ready){
+        review.child(label(m.offscreen?tr("Motor local · actividade apenas após confirmação.","Local engine · activity only after confirmation."):tr("A ligar ao motor local…","Connecting to local engine…"),16,p.dim));
+        if(!workerState.connected&&!m.offscreen)review.child(chip(ui,p,"reconnect",tr("Ligar ao motor","Connect engine"),actionIcon(4),ensureWorker).w(L(180)));
+    }else if(!workerState.busy){
+        if(t.id==14){
+            review.child(chip(ui,p,"startup-scan",tr("Listar aplicações de arranque","List startup applications"),actionIcon(9),[]{selectedStartup.clear();showStartup=false;worker.startup(lang());},true).w(L(254)));
+            if(!selectedStartup.empty()){
+                review.child(label(std::to_string(selectedStartup.size())+tr(" seleccionadas"," selected"),15,p.dim));
+                if(!workerState.admin)review.child(chip(ui,p,"startup-admin",tr("Abrir como administrador","Open as administrator"),actionIcon(1),[&ui]{elevateFocus(ui,14);},true).w(L(265)));
+                else review.child(chip(ui,p,"startup-disable",tr("Confirmar desactivação","Confirm disable"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(253)));
+            }
+        }else if(requiresAdmin(t)&&!workerState.admin){
+            review.child(label(tr("Requer autorização normal do Windows. Será aberta a própria interface SpeedDisc em modo elevado, sem executar a operação até à sua nova confirmação.","Windows authorization is required. SpeedDisc opens its own elevated interface, without running until you confirm again."),15,p.dim));
+            review.child(chip(ui,p,"run-admin",tr("Abrir como administrador","Open as administrator"),actionIcon(1),[&ui]{elevateFocus(ui,m.selected);},true).w(L(265)));
+        }else if(m.qa&&isMutation(t)){
+            review.child(label(tr("Modo de teste: alterações bloqueadas.","QA mode: changes blocked."),15,p.gold,650));
+        }else{
+            review.child(chip(ui,p,"run-operation",isMutation(t)?tr("Confirmar e executar","Confirm and run"):tr("Iniciar análise","Start inspection"),actionIcon(0),[&ui]{triggerRun(ui);},true).w(L(230)));
+        }
+    }
+    if(!engineStatus.empty())review.child(label(engineStatus,15,p.gold,650));
+    if(!workerState.errorMessage.empty())review.child(label(workerState.errorMessage,15,p.gold,650));
+    workspace.child(review);
+    if(workerState.busy||!workerState.progressLog.empty())workspace.child(progressPanel(ui,p));
+    if(t.id==14&&showStartup&&workerState.startupAvailable){
+        auto box=panel(p).gap(S(8));box.child(label(tr("Aplicações de arranque","Startup applications"),23,p.ink,750));
+        box.child(label(tr("Impacto de arranque não medido. Reveja cada entrada; só as seleccionadas podem ser desactivadas depois de autorização e nova validação.","Startup impact was not measured. Review each entry; only selected ones may be disabled after authorization and revalidation."),15,p.dim));
+        if(workerState.itemsOmitted>0)box.child(label(tr("Algumas entradas foram omitidas pela interface.","Some entries were omitted by the interface."),14,p.gold));
+        for(auto& warning:workerState.warnings)box.child(label(warning,15,p.gold));
+        const int per=8;int pages=std::max(1,(int(workerState.startupItems.size())+per-1)/per);m.startupPage=std::clamp(m.startupPage,0,pages-1);
+        for(int i=m.startupPage*per;i<std::min(int(workerState.startupItems.size()),(m.startupPage+1)*per);++i){
+            auto item=workerState.startupItems[i];bool picked=selectedStartup.count(item.id)!=0;
+            auto line=row().items_center().gap(S(12)).p(S(10)).rounded(S(10)).bg(p.soft);
+            line.child(col().grow().min_w(L(0)).gap(S(5)).child(label(item.name,17,p.ink,650)).child(label(item.detail,14,p.dim)));
+            if(item.canDisable&&!item.id.empty()&&!workerState.busy)line.child(chip(ui,p,"startup-pick-"+std::to_string(i),picked?tr("Seleccionada","Selected"):tr("Seleccionar","Select"),actionIcon(3),[id=item.id]{if(selectedStartup.count(id))selectedStartup.erase(id);else selectedStartup.insert(id);},picked).w(L(148)));
+            else line.child(label(tr("Só consulta","Read only"),14,p.dim));
+            box.child(line);
+        }
+        if(pages>1)box.child(pageControls(ui,p,"startup-pages",m.startupPage,pages));
+        if(!selectedStartup.empty()&&!workerState.busy)box.child(chip(ui,p,"disable-startup-bottom",workerState.admin?tr("Confirmar desactivação","Confirm disable"):tr("Autorizar administrador","Authorize administrator"),actionIcon(0),[&ui]{if(workerState.admin)triggerRun(ui);else elevateFocus(ui,14);},true).w(L(245)));
+        workspace.child(box);
+    }
+    if(showResult&&workerState.result.available)workspace.child(resultPanel(ui,p));
+    return workspace;
+}
+void exportHistory(){
+#ifdef _WIN32
+    auto path=pickPath(false,"txt");if(path.empty())return;
+    auto snap=history.snapshot();std::ostringstream out;out<<"SpeedDisc — "<<tr("Histórico de manutenção","Maintenance history")<<"\r\n";
+    for(auto& rec:snap.records){
+        std::string name="SpeedDisc";for(auto& t:tools)if(t.id==rec.tool)name=title(t);
+        out<<focus_history::displayTime(rec.timestamp)<<" | "<<name<<" | "<<focus_history::statusLabel(rec.status,m.en)<<" | "<<elapsed(rec.durationMS)<<" | "<<displayBytes(rec.bytesFreed)<<"\r\n";
+    }
+    auto data=out.str();HANDLE h=CreateFileW(path.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(h==INVALID_HANDLE_VALUE){engineStatus=tr("Escolha um novo ficheiro. Nenhum relatório existente foi substituído.","Choose a new file. No existing report was replaced.");return;}
+    DWORD written=0;BOOL ok=WriteFile(h,data.data(),static_cast<DWORD>(data.size()),&written,nullptr);CloseHandle(h);
+    engineStatus=ok&&written==data.size()?tr("Histórico guardado.","History saved."):tr("Falha de escrita do histórico.","History write failed.");
+#endif
+}
+
+Element historyPanel(Ui& ui,const Palette& p){
+    auto snap=history.snapshot();auto box=col().gap(S(13));
+    box.child(label(tr("Histórico de manutenção","Maintenance history"),32,p.ink,760));
+    box.child(label(tr("Registos locais: ferramenta, resultado, duração e bytes lógicos eliminados quando medidos. Os relatórios detalhados ficam apenas onde os exportares.","Local records: tool, outcome, duration and measured logical bytes removed. Detailed reports stay only where you export them."),17,p.dim));
+    std::int64_t total=0;int measured=0;for(const auto&r:snap.records)if(r.bytesFreed>=0&&r.bytesFreed<=INT64_MAX-total){total+=r.bytesFreed;++measured;}
+    auto stats=panel(p).gap(S(8));stats.child(label(std::to_string(snap.records.size())+tr(" registos locais"," local records"),23,p.ink,750));
+    stats.child(label(measured?tr("Total lógico registado: ","Recorded logical total: ")+displayBytes(total):tr("Sem bytes de limpeza medidos.","No measured cleanup bytes."),17,p.accent,700));
+    box.child(stats); box.child(chip(ui,p,"history-export",tr("Exportar histórico","Export history"),actionIcon(7),exportHistory).w(L(190)));if(!engineStatus.empty())box.child(label(engineStatus,15,p.dim));
+    if(snap.records.empty())box.child(statusNote(p,tr("Ainda sem histórico","No history yet"),tr("As operações concluídas aparecerão aqui.","Completed operations will appear here.")));
+    else {
+        const int per=12;int pages=std::max(1,(int(snap.records.size())+per-1)/per);m.historyPage=std::clamp(m.historyPage,0,pages-1);
+        auto list=panel(p).gap(S(9));
+        for(int i=m.historyPage*per;i<std::min(int(snap.records.size()),(m.historyPage+1)*per);++i){
+            auto r=snap.records[i];std::string name="SpeedDisc";for(auto& t:tools)if(t.id==r.tool)name=title(t);
+            auto line=row().gap(S(12)).items_center().p(S(12)).rounded(S(11)).bg(i%2?p.card:p.soft);
+            line.child(icon(actionIcon(4),iconColor(),24)).child(col().grow().min_w(L(0)).gap(S(4)).child(label(name,18,p.ink,730)).child(label(focus_history::displayTime(r.timestamp),14,p.dim)));
+            line.child(col().w(L(150)).gap(S(3)).child(label(focus_history::statusLabel(r.status,m.en),15,p.accent,650)).child(label(elapsed(r.durationMS),14,p.dim)));
+            line.child(label(displayBytes(r.bytesFreed),16,p.ink,650).w(L(115)));list.child(line);
+        }
+        if(pages>1)list.child(pageControls(ui,p,"history-pages",m.historyPage,pages));box.child(list);
+    }
+    return box;
+}
+std::string categoryName(std::string cat){if(m.en)return cat; if(cat=="Documents")return "Documentos";if(cat=="Images")return "Imagens";if(cat=="Video")return "Vídeo";if(cat=="Audio")return "Áudio";if(cat=="Archives")return "Arquivos";if(cat=="Programs")return "Programas";if(cat=="Other")return "Outros";return cat;}
+Element storagePanel(Ui& ui,const Palette& p){
+    auto c=col().gap(S(13));c.child(label(tr("Analisador de armazenamento","Storage analyzer"),32,p.ink,760));
+    c.child(label(tr("Analise uma pasta escolhida. Categorias e duplicados exactos, sem apagar ficheiros. As leituras são limitadas e podem ser parciais.","Analyze a chosen folder. Categories and exact duplicates, with no deletion. Reads are bounded and may be partial."),17,p.dim));
+    auto sel=panel(p).gap(S(9));sel.child(label(selectedFolder.empty()?tr("Nenhuma pasta seleccionada","No folder selected"):utf8(selectedFolder),17,p.ink,650));
+    if(!workerState.busy)sel.child(row().items_center().gap(S(10)).child(chip(ui,p,"choose-folder",tr("Escolher pasta","Choose folder"),actionIcon(7),chooseScanFolder).w(L(172))).child(chip(ui,p,"scan-folder",tr("Analisar","Analyze"),actionIcon(10),scanFolder,true).w(L(140))));
+    if(!workerState.ready)sel.child(label(tr("A preparar motor local…","Preparing local engine…"),15,p.dim));
+    if(!engineStatus.empty())sel.child(label(engineStatus,15,p.gold));if(!workerState.errorMessage.empty())sel.child(label(workerState.errorMessage,15,p.gold));
+    c.child(sel);
+    if(workerState.busy||(!workerState.progressLog.empty()&&workerState.lastEvent=="storage"))c.child(progressPanel(ui,p));
+    auto& r=workerState.storageResult;
+    if(r.available){
+        auto stats=panel(p).gap(S(8));stats.child(label(r.root,18,p.ink,700)).child(label(std::to_string(r.scannedFiles)+tr(" ficheiros · "," files · ")+displayBytes(r.scannedBytes)+tr(" analisados · "," analyzed · ")+std::to_string(r.skipped)+tr(" ignorados"," skipped"),16,p.dim));
+        if(r.partial)stats.child(label(tr("Análise parcial: ","Partial scan: ")+r.reason,15,p.gold,650));
+        stats.child(label(tr("Distribuição por categoria","Distribution by category"),22,p.ink,750));
+        for(auto& x:r.categories){
+            float ratio=r.scannedBytes>0?std::clamp(float(double(x.bytes)/double(r.scannedBytes)*100),0.f,100.f):0;
+            stats.child(row().items_center().gap(S(10)).child(label(categoryName(x.name),15,p.ink,650).w(L(150))).child(div().grow().h(L(11)).rounded(S(5)).bg(p.soft).child(div().w(pct(ratio)).h(L(11)).rounded(S(5)).bg(p.accent))).child(label(displayBytes(x.bytes),15,p.dim,650).w(L(110))));
+        }c.child(stats);
+        auto largest=panel(p).gap(S(9));largest.child(label(tr("Maiores ficheiros","Largest files"),22,p.ink,750));
+        if(r.largest.empty())largest.child(label(tr("Sem ficheiros neste resultado.","No files in this result."),15,p.dim));
+        for(size_t i=0;i<r.largest.size();++i){auto item=r.largest[i];largest.child(row().items_center().gap(S(8)).p(S(7)).child(label(item.path,14,p.dim).grow().min_w(L(0))).child(label(displayBytes(item.bytes),15,p.ink,650).w(L(100))).child(chip(ui,p,"large-open-"+std::to_string(i),tr("Pasta","Folder"),actionIcon(0),[p=item.path]{openFolderFromPath(p);}).w(L(98))));}c.child(largest);
+        auto dup=panel(p).gap(S(10));dup.child(label(tr("Duplicados verificados","Verified duplicates"),22,p.ink,750));
+        dup.child(label(std::to_string(r.duplicateGroups)+tr(" grupos encontrados · "," groups found · ")+displayBytes(r.hashedBytes)+tr(" submetidos a hash. Rever os ficheiros; não são apagados."," hashed. Review the files; they are not deleted."),16,p.dim));
+        if(r.duplicates.empty())dup.child(label(tr("Nenhum grupo confirmado dentro dos limites desta análise.","No groups confirmed within this scan's limits."),15,p.dim));
+        for(size_t i=0;i<r.duplicates.size();++i){auto group=r.duplicates[i];auto g=col().p(S(11)).gap(S(7)).rounded(S(10)).bg(p.soft);g.child(label(displayBytes(group.bytes)+tr(" por ficheiro"," per file"),17,p.accent,700));for(size_t j=0;j<group.files.size();++j){auto path=group.files[j];g.child(row().items_center().gap(S(8)).child(label(path,14,p.ink).grow().min_w(L(0))).child(chip(ui,p,"dup-open-"+std::to_string(i)+"-"+std::to_string(j),tr("Rever pasta","Review folder"),actionIcon(0),[path]{openFolderFromPath(path);}).w(L(138))));}dup.child(g);}c.child(dup);
+    }
+    return c;
+}
+Element hardwarePanel(Ui& ui,const Palette& p){
+    auto c=col().gap(S(13));c.child(label(tr("Saúde do computador","PC health"),32,p.ink,760));
+    c.child(label(tr("Consulta de memória, bateria e capacidade da unidade de sistema. Não substitui um teste físico do disco.","Memory, battery and system drive capacity. Does not replace a physical disk test."),17,p.dim));
+    c.child(chip(ui,p,"hardware-check",tr("Ler equipamento","Inspect hardware"),actionIcon(9),checkHardware,true).w(L(200)));
+    if(!workerState.ready)c.child(label(tr("A preparar motor local…","Preparing engine…"),15,p.dim));
+    auto& r=workerState.hardwareResult;
+    if(r.available){
+        c.child(statusNote(p,tr("Memória","Memory"),r.memoryKnown?displayBytes(r.memoryAvailable)+tr(" disponíveis de "," available of ")+displayBytes(r.memoryTotal)+" · "+std::to_string(r.memoryLoad)+"%":tr("Não verificado.","Not verified.")));
+        c.child(statusNote(p,tr("Disco do sistema","System drive"),r.diskKnown?r.diskRoot+" · "+displayBytes(r.diskFree)+tr(" livres de "," free of ")+displayBytes(r.diskTotal):tr("Capacidade indisponível.","Capacity unavailable.")));
+        c.child(statusNote(p,tr("Estado SMART / físico","SMART / physical health"),tr("Não medido. Espaço livre não prova saúde física.","Not measured. Free space does not establish physical health.")));
+        c.child(statusNote(p,tr("Bateria","Battery"),!r.batteryKnown?tr("Estado indisponível.","Unavailable."):!r.batteryPresent?tr("Nenhuma bateria detectada.","No battery detected."):r.batteryPercent>=0?std::to_string(r.batteryPercent)+"% · "+(r.batteryCharging?tr("A carregar","Charging"):tr("Não está a carregar","Not charging")):tr("Percentagem indisponível.","Percentage unavailable.")));
+    }
+    if(!workerState.errorMessage.empty())c.child(label(workerState.errorMessage,15,p.gold));
+    c.child(chip(ui,p,"hw-troubleshoot",tr("Diagnosticar","Troubleshoot"),actionIcon(10),runTroubleshoot).w(L(170)));
+    return c;
+}
+Element recoveryPanel(Ui& ui,const Palette& p){
+    auto c=col().gap(S(13));c.child(label(tr("Centro de recuperação","Recovery center"),32,p.ink,760));
+    c.child(statusNote(p,tr("Antes de uma intervenção","Before maintenance"),tr("Comece pelo diagnóstico. Se o Windows permitir, crie um ponto de restauro antes de operações importantes. O ponto de restauro não é uma cópia completa dos ficheiros pessoais.","Start with inspection. If Windows allows it, create a restore point before major maintenance. A restore point is not a backup of personal files.")));
+    c.child(row().gap(S(10)).child(chip(ui,p,"recovery-check",tr("Consultar sistema","Inspect system"),actionIcon(10),[]{openTool(3,m.en,m.light);}).w(L(196))).child(chip(ui,p,"recovery-restore",tr("Criar ponto de restauro","Create restore point"),actionIcon(3),[]{openTool(13,m.en,m.light);},true).w(L(236))));
+    c.child(statusNote(p,tr("Limites do restauro","Restore limitations"),tr("A Protecção do Sistema pode estar desactivada ou o Windows pode recusar. O resultado real será apresentado; nenhuma recuperação ocorre automaticamente.","System Protection may be disabled or Windows may refuse. The actual result is shown; no recovery occurs automatically.")));
+    return c;
+}
+
 Element view(Ui& ui) {
+    if(!initUI&&!m.offscreen){initUI=true;ui.schedule_after(.05f,[&ui]{ui.window_maximize();
+#ifdef _WIN32
+    installGuard(ui);
+#endif
+    });}
+    if(!m.offscreen&&(m.category==7||m.category==9||m.category==10)&&!worker.snapshot().connected&&!worker.snapshot().outcomeUnknown&&!readyRequested){readyRequested=true;ensureWorker();}
+    syncWorker(ui);
     zoomFactor=chooseScale(ui.width(),ui.height(),m.zoomMode);
     const float logicalW=ui.width()/zoomFactor,logicalH=ui.height()/zoomFactor;
     const auto p=palette();bool stacked=logicalW<1080;bool wide=logicalW>=1250;bool shortWindow=logicalH<780;
     const char* pt[]={"Início","Pacotes","Limpeza","Diagnóstico","Avançado","Definições","Sobre"};
     const char* en[]={"Home","Packages","Cleanup","Diagnostics","Advanced","Settings","About"};
-    auto root=row().size_full().bg(p.bg);
-    auto rail=col().w(L(74)).shrink(0).bg(p.side).gap(S(10)).p(S(10)).items_center();
-    rail.child(brand(p,44)).child(div().h(L(8)));
+    auto root=row().size_full().bg(p.bg);if(!m.light)root.bg_gradient(rgb(0x121f29),rgb(0x173a3d),35);
+    auto rail=col().w(L(74)).shrink(0).bg(p.side).gap(S(10)).p(S(10)).items_center();if(!m.light)rail.bg_gradient(rgb(0x102c28),rgb(0x153745),90);
+    rail.child(div().h(L(12)));
     for(int i=0;i<5;i++){
         auto item=div().size(L(52),L(50)).rounded(S(12)).bg(m.category==i?rgb(0x32765a):p.side).items_center().justify_center().child(icon(navIcon(i),"#f4ecd9",28));
         activate(item,ui,"rail-"+std::to_string(i),[i]{selectCategory(i);});rail.child(item);
@@ -315,7 +667,7 @@ Element view(Ui& ui) {
     rail.child(spacer());
     for(int i=5;i<=6;i++){
         auto item=div().size(L(52),L(50)).rounded(S(12)).bg(m.category==i?rgb(0x32765a):p.side).items_center().justify_center().child(icon(actionIcon(i==5?1:2),"#f4ecd9",27));
-        activate(item,ui,"rail-"+std::to_string(i),[i]{m.category=i;});rail.child(item);
+        activate(item,ui,"rail-"+std::to_string(i),[i]{goPage(i);});rail.child(item);
     }
     root.child(rail);
     auto main=col().grow().min_w(L(0)).min_h(L(0)).p(S(stacked?16:22)).gap(S(shortWindow?11:15)).scroll_enabled(true).scroll_key("focus-main");
@@ -323,8 +675,14 @@ Element view(Ui& ui) {
     hero.child(brand(p,60));hero.child(col().grow().min_w(L(0)).gap(S(1)).child(label("SpeedDisc",wide?38:34,p.ink,800)).child(label(tr("Oficina de manutenção · Focus","Maintenance workbench · Focus"),17,p.dim,500)));
     if(logicalW>1150)hero.child(chip(ui,p,"hero-language",m.en?"PT":"EN",actionIcon(7),[]{m.en=!m.en;applyPreferences();}).w(L(72)))
                           .child(chip(ui,p,"hero-theme",m.light?tr("Escuro","Dark"):tr("Claro","Light"),actionIcon(8),[]{m.light=!m.light;applyPreferences();}).w(L(108)));
-    hero.child(chip(ui,p,"hero-settings",tr("Definições","Settings"),actionIcon(1),[]{m.category=5;}).w(L(142)));
+    hero.child(chip(ui,p,"hero-settings",tr("Definições","Settings"),actionIcon(1),[]{goPage(5);}).w(L(142)));
     main.child(hero);
+    if(m.adminSession)main.child(label(tr("Sessão de administrador · apenas as operações confirmadas podem alterar o Windows.","Administrator session · only explicitly confirmed operations may modify Windows."),15,p.gold,700));
+    if(m.category==7){main.child(workbench(ui,p));root.child(main);return root;}
+    if(m.category==8){main.child(historyPanel(ui,p));root.child(main);return root;}
+    if(m.category==9){main.child(storagePanel(ui,p));root.child(main);return root;}
+    if(m.category==10){main.child(hardwarePanel(ui,p));root.child(main);return root;}
+    if(m.category==11){main.child(recoveryPanel(ui,p));root.child(main);return root;}
     if(m.category==5){
         main.child(label(tr("Definições","Settings"),34,p.ink,760));main.child(label(tr("Personaliza o SpeedDisc e controla o que pode fazer em segundo plano.","Customize SpeedDisc and control background activity."),17,p.dim));
         main.child(settingRow(ui,p,tr("Tema visual","Appearance"),tr("Escolhe o tema claro ou escuro.","Choose light or dark theme."),"set-theme",m.light?tr("Claro","Light"):tr("Escuro","Dark"),actionIcon(8),[]{m.light=!m.light;applyPreferences();}));
@@ -333,14 +691,17 @@ Element view(Ui& ui) {
         main.child(settingRow(ui,p,tr("Escala da interface","Interface scale"),tr("Auto ou 100, 110, 120 e 135%.","Auto or 100, 110, 120 and 135%."),"set-zoom",zoomLabel,actionIcon(12),[]{m.zoomMode=(m.zoomMode+1)%5;applyPreferences();}));
         main.child(settingRow(ui,p,tr("Monitorização local","Local monitoring"),tr("A cada 90 s enquanto a aplicação está aberta, mesmo minimizada. Sem reparações automáticas.","Every 90s while the app is open, even minimized. No automatic repairs."),"set-monitor",m.monitor?tr("Activa","On"):tr("Desactivada","Off"),actionIcon(11),[]{m.monitor=!m.monitor;applyPreferences();},m.monitor));
         main.child(settingRow(ui,p,tr("Verificar actualizações automaticamente","Automatic update checks"),tr("Consulta o GitHub oficial de 12 em 12 horas durante a sessão; só descarrega com confirmação.","Checks official GitHub every 12 hours during the session; downloads only with confirmation."),"set-update",m.autoUpdates?tr("Activo","On"):tr("Desactivo","Off"),actionIcon(4),[]{m.autoUpdates=!m.autoUpdates;applyPreferences();},m.autoUpdates));
+        auto sh=history.snapshot();
+        main.child(settingRow(ui,p,tr("Diagnóstico programado","Scheduled inspection"),tr("Lembrete e leitura local diária ou semanal enquanto o SpeedDisc estiver aberto; não executa reparações.","Daily or weekly local inspection/reminder while SpeedDisc is open; never repairs."),"set-schedule",sh.schedule==1?tr("Diário","Daily"):sh.schedule==2?tr("Semanal","Weekly"):tr("Desligado","Off"),actionIcon(11),[]{auto snap=history.snapshot();if(!history.setSchedule((snap.schedule+1)%3,focus_history::now()))engineStatus=tr("Não foi possível guardar o agendamento.","Could not save schedule.");schedulerWake.notify_all();},sh.schedule!=0));
+        if(sh.schedule&&sh.nextDue>0)main.child(label(tr("Próxima leitura: ","Next inspection: ")+focus_history::displayTime(sh.nextDue),15,p.dim));
         main.child(row().items_center().gap(S(10)).child(chip(ui,p,"check-update",tr("Procurar actualizações","Check updates"),actionIcon(4),manualUpdate,true).w(L(230))).child(label(updStatus,15,p.dim)));
-        main.child(label(tr("A aplicação não arranca com o Windows nem executa reparações por si.","The app does not start with Windows or perform repairs on its own."),14,p.dim));
+        if(!engineStatus.empty())main.child(label(engineStatus,14,p.gold));main.child(label(tr("A aplicação não arranca com o Windows nem executa reparações por si.","The app does not start with Windows or perform repairs on its own."),14,p.dim));
         root.child(main);return root;
     }
     if(m.category==6){
         main.child(label(tr("Sobre","About"),34,p.ink,760));
         auto about=panel(p).gap(S(16)).p(S(24));
-        about.child(row().items_center().gap(S(18)).child(brand(p,88)).child(col().grow().min_w(L(0)).gap(S(5)).child(label("SpeedDisc Focus",30,p.ink,800)).child(label("0.2.0 · Release candidate",16,p.dim,650)).child(label(tr("Desenvolvido por DanielPro","Developed by DanielPro"),19,p.accent,730))));
+        about.child(row().items_center().gap(S(18)).child(col().grow().min_w(L(0)).gap(S(5)).child(label("SpeedDisc Focus",30,p.ink,800)).child(label("0.3.0 · Release candidate",16,p.dim,650)).child(label(tr("Desenvolvido por DanielPro","Developed by DanielPro"),19,p.accent,730))));
         about.child(label(tr("Ferramentas de manutenção e diagnóstico do Windows. Consulta primeiro, escolhe a solução e confirma as alterações.","Windows maintenance and diagnostic tools. Inspect first, choose the solution, and confirm changes."),18,p.ink));
         about.child(row().gap(S(12)).child(chip(ui,p,"portfolio",tr("Portefólio DanielPro","DanielPro portfolio"),actionIcon(0),openPortfolio,true).w(L(218))).child(chip(ui,p,"about-update",tr("Actualizar","Update"),actionIcon(4),manualUpdate).w(L(150))));
         about.child(label("danielpro.dev",15,p.dim));about.child(label(tr("A versão e os avisos de licença estão incluídos nos ficheiros da aplicação.","Version and license notices are included in the application files."),15,p.dim));
@@ -370,7 +731,15 @@ Element view(Ui& ui) {
         headline.child(col().grow().min_w(L(0)).gap(S(4)).child(label(tr("O PC não está a funcionar bem?","Something not right with your PC?"),23,p.ink,780)).child(label(tr("Consulta indicadores locais e encontra a ferramenta adequada.","Inspect local indicators and find a relevant tool."),16,p.dim)));
         home.child(headline).child(row().items_center().gap(S(12)).child(chip(ui,p,"troubleshoot",tr("Diagnosticar","Troubleshoot"),actionIcon(10),runTroubleshoot,true,44).w(L(170))).child(label(tr("Não modifica o Windows.","Does not modify Windows."),14,p.dim)));
         workspace.child(home);
-        auto latest=scanned?manualFindings:monitor.latest(); if(!scanned)latest.erase(std::remove_if(latest.begin(),latest.end(),[](const focus_health::Finding& f){return f.severity!=1&&f.severity!=2;}),latest.end());
+        auto shortcuts1=row().gap(S(8));
+        shortcuts1.child(chip(ui,p,"home-storage",tr("Armazenamento","Storage"),actionIcon(9),[]{goPage(9);}).w(L(174))).child(chip(ui,p,"home-hardware",tr("Saúde","PC health"),actionIcon(10),[]{goPage(10);}).w(L(145)));
+        shortcuts1.child(chip(ui,p,"home-history",tr("Histórico","History"),actionIcon(4),[]{goPage(8);}).w(L(140)));
+        if(workWidth>=625)shortcuts1.child(chip(ui,p,"home-recovery",tr("Recuperação","Recovery"),actionIcon(3),[]{goPage(11);}).w(L(157)));
+        workspace.child(shortcuts1);
+        if(workWidth<625)workspace.child(row().gap(S(8)).child(chip(ui,p,"home-recovery",tr("Recuperação","Recovery"),actionIcon(3),[]{goPage(11);}).w(L(158))).child(chip(ui,p,"home-startup",tr("Gerir arranque","Startup manager"),actionIcon(5),[]{openTool(14,m.en,m.light);}).w(L(170))));
+        else workspace.child(chip(ui,p,"home-startup",tr("Gerir arranque","Startup manager"),actionIcon(5),[]{openTool(14,m.en,m.light);}).w(L(170)));
+        auto latest=scanned?manualFindings:monitor.latest();
+        if(!scanned){std::lock_guard<std::mutex> guard(scheduledMutex);if(!scheduledFindings.empty())latest=scheduledFindings;} if(!scanned)latest.erase(std::remove_if(latest.begin(),latest.end(),[](const focus_health::Finding& f){return f.severity!=1&&f.severity!=2;}),latest.end());
         if(!latest.empty()){
             workspace.child(label(scanned?tr("Resultados do diagnóstico","Troubleshoot results"):tr("Última monitorização","Latest monitoring"),23,p.ink,750));
             float width=(workWidth-10.0f)/2;
@@ -381,8 +750,8 @@ Element view(Ui& ui) {
             }
         }
     }
-    workspace.child(label(m.category==0?tr("Pacotes recomendados","Recommended packages"):tr(pt[m.category],en[m.category]),28,p.ink,760));
-    workspace.child(label(tr("Clique numa opção para abrir a sua janela de revisão.","Click an option to open its review window."),16,p.dim));
+    workspace.child(label(m.category==0?tr("Pacotes de manutenção","Maintenance packages"):tr(pt[m.category],en[m.category]),28,p.ink,760));
+    workspace.child(label(tr("Clique numa opção para abrir a revisão dentro do SpeedDisc.","Click an option to review it inside SpeedDisc."),16,p.dim));
     std::vector<const Tool*> shown;for(auto &t:tools)if((m.category==0&&t.category==1)||t.category==m.category)shown.push_back(&t);
     const int columns=wide?4:2;
     const float cardWidth=(workWidth-10.0f*(columns-1))/columns;
@@ -410,9 +779,9 @@ Element view(Ui& ui) {
     det.child(titleRow).child(label(detail(t),16,p.dim)).child(div().h(L(1)).bg(p.line));
     auto note=col().bg(p.soft).rounded(S(10)).p(S(12)).gap(S(6));
     note.child(label(tr("Controlo de segurança","Safety controls"),17,p.accent,700));
-    note.child(label(tr("As alterações exigem confirmação na ferramenta. Os diagnósticos não alteram o sistema.","Changes require confirmation in the tool. Diagnostics do not modify the system."),15,p.dim));
+    note.child(label(tr("As alterações exigem confirmação nesta interface. Os diagnósticos não alteram o sistema.","Changes require confirmation here. Diagnostics do not modify the system."),15,p.dim));
     det.child(note);body.child(det);main.child(body);
-    main.child(row().items_center().gap(S(8)).child(brand(p,24)).child(label("SpeedDisc · DanielPro  |  Focus",14,p.dim)));root.child(main);return root;
+    main.child(label("SpeedDisc · DanielPro  |  Focus",14,p.dim));root.child(main);return root;
 }
 void initAssets(const char* argv0) {
 #ifdef _WIN32
@@ -430,16 +799,7 @@ int main(int argc,char**argv){
     if(argc>1&&std::strcmp(argv[1],"--catalog-check")==0){
         if(std::size(tools)!=19||tools[2].id!=3)return 1;
         for(auto&t:tools)if(t.id<1||t.id>19||!*t.pt||!*t.en||!*t.pt_detail||!*t.en_detail)return 2;
-        std::puts("19 catalogue entries; explicit operation review handoff.");return 0;
-    }
-    if(argc>2&&std::strcmp(argv[1],"--open-tool")==0){
-        const int id=std::atoi(argv[2]);m.en=argc>3&&std::strcmp(argv[3],"en")==0;
-        if(!openTool(id,m.en,true))return 9;
-        #ifdef _WIN32
-        // QA entry point keeps the parent alive while the review window is open.
-        WaitForSingleObject(engineHandle,INFINITE); CloseHandle(engineHandle);engineHandle=nullptr;
-        #endif
-        return 0;
+        std::puts("19 catalogue entries; explicit review and in-app operation engine.");return 0;
     }
     if(argc>2&&std::strcmp(argv[1],"--render")==0){
         int w=argc>3?std::atoi(argv[3]):1280,h=argc>4?std::atoi(argv[4]):800;
@@ -447,18 +807,27 @@ int main(int argc,char**argv){
         if(argc>5)m.light=std::strcmp(argv[5],"light")==0;
         if(argc>6)m.en=std::strcmp(argv[6],"en")==0;
         if(argc>7)m.zoomMode=std::clamp(std::atoi(argv[7]),0,4);
-        if(argc>8)m.category=std::clamp(std::atoi(argv[8]),0,6);
-        m.qa=true;
+        if(argc>8)m.category=std::clamp(std::atoi(argv[8]),0,11);
+        if(argc>9)m.selected=std::clamp(std::atoi(argv[9]),1,19);
+        m.qa=true;m.offscreen=true;history.setPersistence(false);
         auto e=Embedded::offscreen(m.light?Theme::light():Theme::dark(),view);if(!e)return 3;
         auto rgba=e->render(w,h);if(rgba.size()!=size_t(w)*size_t(h)*4)return 4;
         bool visible=false;for(size_t i=0;i<rgba.size();i+=4)if(rgba[i]||rgba[i+1]||rgba[i+2]){visible=true;break;}if(!visible){std::fputs("No rendered colour: GPU/headless path unavailable.\n",stderr);return 6;}
         std::ofstream f(argv[2],std::ios::binary);f<<"P6\n"<<w<<" "<<h<<"\n255\n";
         for(size_t i=0;i<rgba.size();i+=4)f.write(reinterpret_cast<const char*>(&rgba[i]),3);return f?0:5;
     }
-    m.qa=argc>1&&std::strcmp(argv[1],"--qa-ui")==0;
+    m.qa=argc>1&&(std::strcmp(argv[1],"--qa-ui")==0||std::strcmp(argv[1],"--qa-run")==0);
+    m.adminSession=isElevated();
     if(!m.qa)loadPreferences();
-    updateEnabled.store(m.autoUpdates);updateEnglish.store(m.en);
-    if(!m.qa){measure();if(m.monitor)monitor.start(m.en);scheduleUpdates();}
+    history.setPersistence(!m.qa);history.load();
+    if(argc>2&&(std::strcmp(argv[1],"--open-tool")==0||std::strcmp(argv[1],"--admin-focus")==0||std::strcmp(argv[1],"--qa-run")==0)){
+        int id=std::atoi(argv[2]);if(id<1||id>19)return 9;
+        m.category=7;m.selected=id;
+        if(argc>3)m.en=std::strcmp(argv[3],"en")==0;
+        if(m.qa&&std::strcmp(argv[1],"--qa-run")==0&&(id==3||id==15||id==17))qaRun=id;
+    }
+    updateEnabled.store(m.autoUpdates&&!m.adminSession);updateEnglish.store(m.en);
+    if(!m.qa){measure();if(!m.adminSession){if(m.monitor)monitor.start(m.en);scheduleUpdates();}}
 #ifdef _WIN32
     SetCurrentProcessExplicitAppUserModelID(L"DanielPro.SpeedDisc.Focus");
     std::thread branding(setWindowBrand);
@@ -471,7 +840,7 @@ int main(int argc,char**argv){
 #ifdef _WIN32
     if(branding.joinable())branding.join();
     {std::lock_guard<std::mutex> guard(updateMutex);if(updaterHandle){CloseHandle(updaterHandle);updaterHandle=nullptr;}}
-    if(engineHandle){CloseHandle(engineHandle);engineHandle=nullptr;}
+    worker.close_when_idle();
 #endif
     return rc;
 }
