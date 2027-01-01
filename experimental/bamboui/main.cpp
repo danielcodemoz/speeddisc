@@ -571,7 +571,14 @@ Element resultPanel(Ui& ui,const Palette& p){
     return box;
 }
 Element workbench(Ui& ui,const Palette& p){
-    auto t=selected();const float avail=ui.width()/zoomFactor-118.0f;const bool split=avail>=1150&&showResult&&workerState.result.available;auto workspace=col().gap(S(13)).min_w(L(0)).w(L(std::max(280.0f,std::min(avail,split?1440.0f:870.0f))));
+    auto t=selected();const float avail=ui.width()/zoomFactor-118.0f;
+    const bool hasResult=showResult&&workerState.result.available;
+    const bool hasProgress=(m.offscreen||progressOwner==t.id)&&(workerState.busy||!workerState.progressLog.empty());
+    const bool hasStartup=t.id==14&&showStartup&&workerState.startupAvailable;
+    const bool wide=avail>=1150;
+    const bool split=wide&&(hasResult||hasProgress||hasStartup);
+    const bool progressOnRight=split&&!hasResult&&!hasStartup;
+    auto workspace=col().gap(S(13)).min_w(L(0)).w(L(std::max(280.0f,std::min(avail,1440.0f))));
     auto secondary=col().gap(S(12)).min_w(L(0));
     auto primary=col().gap(S(12)).min_w(L(0));
     auto head=row().items_center().gap(S(12));
@@ -611,8 +618,8 @@ Element workbench(Ui& ui,const Palette& p){
     if(!engineStatus.empty())review.child(label(engineStatus,15,p.gold,650));
     if(!workerState.errorMessage.empty())review.child(label(workerState.errorMessage,15,p.gold,650));
     primary.child(review);
-    if((m.offscreen||progressOwner==t.id)&&(workerState.busy||!workerState.progressLog.empty()))primary.child(progressPanel(ui,p));
-    if(t.id==14&&showStartup&&workerState.startupAvailable){
+    if(hasProgress){if(progressOnRight)secondary.child(progressPanel(ui,p));else primary.child(progressPanel(ui,p));}
+    if(hasStartup){
         auto box=panel(p).gap(S(8));box.child(label(tr("Aplicações de arranque","Startup applications"),23,p.ink,750));
         box.child(label(tr("Impacto de arranque não medido. Reveja cada entrada; só as seleccionadas podem ser desactivadas depois de autorização e nova validação.","Startup impact was not measured. Review each entry; only selected ones may be disabled after authorization and revalidation."),15,p.dim));
         if(workerState.itemsOmitted>0)box.child(label(tr("Algumas entradas foram omitidas pela interface.","Some entries were omitted by the interface."),14,p.gold));
@@ -628,9 +635,9 @@ Element workbench(Ui& ui,const Palette& p){
         }
         if(pages>1)box.child(pageControls(ui,p,"startup-pages",m.startupPage,pages));
         if(!selectedStartup.empty()&&!workerState.busy)box.child(chip(ui,p,"disable-startup-bottom",workerState.admin?tr("Confirmar desactivação","Confirm disable"):tr("Autorizar administrador","Authorize administrator"),actionIcon(0),[&ui]{if(workerState.admin)triggerRun(ui);else elevateFocus(ui,14);},true).w(L(245)));
-        primary.child(box);
+        if(split)secondary.child(box);else primary.child(box);
     }
-    if(showResult&&workerState.result.available)secondary.child(resultPanel(ui,p));
+    if(hasResult)secondary.child(resultPanel(ui,p));
     if(split){const float width=std::min(avail,1440.0f);primary.w(L(width*.40f)).shrink(0);secondary.w(L(width*.60f-14)).shrink(0);workspace.child(row().gap(S(14)).child(primary).child(secondary));}
     else {workspace.child(primary);if(showResult&&workerState.result.available)workspace.child(secondary);}
     return workspace;
