@@ -1,4 +1,4 @@
-// SpeedDisc BamboUI native preview — no maintenance commands, no elevation.
+// SpeedDisc Focus: BamboUI launcher and existing reviewed native tool windows.
 #include <bamboo/bamboo.hpp>
 #include <bamboo/core/embedded.hpp>
 #include <algorithm>
@@ -27,12 +27,16 @@ float zoomFactor=1.0f;
 float S(float logical){return logical*zoomFactor;}
 Length L(float logical){return px(S(logical));}
 float chooseScale(float width,float height,int mode){
-    constexpr float choices[]={0.0f,1.0f,1.25f,1.5f,1.75f};
-    float wanted=mode==0?std::clamp(std::min(width/1350.0f,height/690.0f),1.0f,1.75f):choices[std::clamp(mode,0,4)];
+    constexpr float choices[]={0.0f,1.0f,1.10f,1.20f,1.35f};
+    float wanted=mode==0?std::clamp(std::min(width/1600.0f,height/820.0f),1.0f,1.35f):choices[std::clamp(mode,0,4)];
     return std::min(wanted,std::max(1.0f,width/850.0f));
 }
 std::filesystem::path assetDir;
 std::string logoPath;
+#ifdef _WIN32
+HANDLE engineHandle=nullptr;
+#endif
+std::string engineStatus;
 struct Palette {Color bg,side,card,line,ink,dim,accent,soft,accentInk,gold,heroA,heroB;};
 Palette palette() {
     if(m.light) return {rgb(0xf5f1e9),rgb(0x10382d),rgb(0xfbF8f0),rgb(0xd9d0c1),rgb(0x142d24),rgb(0x505951),rgb(0x155640),rgb(0xe7eddb),rgb(0xffffff),rgb(0xc28b39),rgb(0xf5f1e9),rgb(0xede6d7)};
@@ -70,6 +74,33 @@ void measure() {
     }
 #endif
 }
+// Only opens the existing reviewed operation window. No shell, privilege
+// escalation or automatic execution.
+bool openTool(int id,bool en,bool light){
+    if(id<1||id>19)return false;
+#ifdef _WIN32
+    if(engineHandle){
+        if(WaitForSingleObject(engineHandle,0)==WAIT_TIMEOUT){
+            engineStatus=tr("A janela de ferramentas já está aberta.","The tool window is already open.");return false;
+        }
+        CloseHandle(engineHandle);engineHandle=nullptr;
+    }
+    const auto exe=assetDir/L"SpeedDisc-GUI.exe";
+    std::error_code ec;
+    if(!std::filesystem::is_regular_file(exe,ec)){
+        engineStatus=tr("Motor indisponível. Reinstale o SpeedDisc.","Engine unavailable. Reinstall SpeedDisc.");return false;
+    }
+    std::wstring args=L"\""+exe.wstring()+L"\" --focus="+std::to_wstring(id)+(en?L" --lang=en":L" --lang=pt")+(light?L" --light":L"");
+    STARTUPINFOW si{};si.cb=sizeof si;si.dwFlags=STARTF_USESHOWWINDOW;si.wShowWindow=SW_SHOWNORMAL;PROCESS_INFORMATION pi{};
+    if(!CreateProcessW(exe.c_str(),args.data(),nullptr,nullptr,FALSE,0,nullptr,assetDir.c_str(),&si,&pi)){
+        engineStatus=tr("Não foi possível abrir a ferramenta.","Could not open the tool.");return false;
+    }
+    CloseHandle(pi.hThread);engineHandle=pi.hProcess;
+    engineStatus=tr("Ferramenta aberta. Confirme nessa janela.","Tool opened. Review it in that window.");return true;
+#else
+    engineStatus=tr("Motor disponível apenas no Windows.","Engine available on Windows only.");return false;
+#endif
+}
 std::string gib(double x){char b[32];std::snprintf(b,sizeof b,"%.1f GiB",x);return b;}
 
 const char* navIcon(int i){
@@ -100,7 +131,7 @@ const char* shortDescription(int id) {
     }
 }
 void selectCategory(int cat){
-    m.category=cat;m.simulated=false;
+    m.category=cat;m.simulated=false;engineStatus.clear();
     if(cat==0){m.selected=3;return;}
     for(auto &t:tools)if(t.category==cat){m.selected=t.id;return;}
 }
@@ -118,7 +149,7 @@ Element selectCard(Ui& ui,const Palette& p,const Tool& t,float h,float width){
     state.child(icon(active?"<circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/>":"<circle cx=\"12\" cy=\"12\" r=\"9\"/>",active?iconColor():(m.light?"#837e72":"#b0c2ac"),20));
     state.child(label(active?tr("Seleccionado","Selected"):tr("Seleccionar","Select"),16,active?p.accent:p.dim,600));
     card.child(state);
-    card.on_click([id=t.id,&ui]{m.selected=id;m.simulated=false;ui.request_repaint();});
+    card.on_click([id=t.id,&ui]{m.selected=id;m.simulated=false;engineStatus.clear();ui.request_repaint();});
     return card;
 }
 Element systemFact(const Palette& p,int kind,std::string value,const char* labelText){
@@ -146,7 +177,7 @@ Element view(Ui& ui) {
     rail.child(div().h(L(6)));root.child(rail);
     auto main=col().grow().min_w(L(0)).min_h(L(0)).p(S(stacked?16:24)).gap(S(shortWindow?11:17)).scroll_enabled(true).scroll_key("focus-main");
     auto hero=row().items_center().gap(S(16)).p(S(8)).rounded(S(16)).bg_gradient(p.heroA,p.heroB,0);
-    hero.child(brand(p));hero.child(col().grow().min_w(L(0)).gap(S(1)).child(label("SpeedDisc",wide?46:41,p.ink,800)).child(label(tr("DanielPro · Oficina portátil","DanielPro · Portable workbench"),20,p.dim,500)));
+    hero.child(brand(p));hero.child(col().grow().min_w(L(0)).gap(S(1)).child(label("SpeedDisc",wide?46:41,p.ink,800)).child(label(tr("DanielPro · Oficina de manutenção","DanielPro · Maintenance workbench"),20,p.dim,500)));
     if(wide&&logicalW>1430) hero.child(div().w(L(1)).h(L(62)).bg(p.line)).child(label(tr("FOCUS / MANUTENÇÃO","FOCUS / MAINTENANCE"),15,p.dim,650));
     char zoomLabel[32]{};std::snprintf(zoomLabel,sizeof zoomLabel,"%s%d%%",m.zoomMode==0?"Auto ":"",int(std::lround(zoomFactor*100)));
     hero.child(spacer()).child(button(ui,zoomLabel,p.soft,p.accent,[]{m.zoomMode=(m.zoomMode+1)%5;}).w(L(125))).child(button(ui,m.en?"PT":"EN",p.soft,p.accent,[]{m.en=!m.en;}).w(L(66))).child(button(ui,m.light?tr("Escuro","Dark"):tr("Claro","Light"),p.card,p.ink,[]{m.light=!m.light;}).w(L(89)));
@@ -167,7 +198,7 @@ Element view(Ui& ui) {
     for(int i=1;i<=4;i++)tabs.child(button(ui,tr(pt[i],en[i]),m.category==i?p.accent:p.card,m.category==i?p.accentInk:p.ink,[i]{selectCategory(i);}).grow().min_w(L(0)));
     workspace.child(tabs);
     workspace.child(label(tr(pt[m.category],en[m.category]),34,p.ink,760));
-    workspace.child(label(tr("Escolhe uma ferramenta para simular a operação.","Choose a tool to simulate the operation."),18,p.dim));
+    workspace.child(label(tr("Escolhe uma ferramenta e revê os detalhes.","Choose a tool and review its details."),18,p.dim));
     std::vector<const Tool*> shown;for(auto &t:tools)if(m.category==0||t.category==m.category)shown.push_back(&t);
     const int columns=wide?4:2;
     const float cardWidth=(workWidth-11.0f*(columns-1))/columns;
@@ -178,25 +209,25 @@ Element view(Ui& ui) {
       for(size_t j=count;j<size_t(columns);j++)cards.child(div().w(L(cardWidth)).shrink(0));
       workspace.child(cards);
     }
-    workspace.child(button(ui,tr("Simular operação","Simulate operation"),p.accent,p.accentInk,[]{m.simulated=true;},54));
-    workspace.child(label(tr("Prévia segura: nenhum comando de manutenção será executado.","Safe preview: no maintenance command will run."),16,p.dim));
+    workspace.child(button(ui,tr("Abrir ferramenta","Open tool"),p.accent,p.accentInk,[]{openTool(m.selected,m.en,m.light);},54));
+    workspace.child(label(tr("Confirmação, progresso e relatórios na janela da ferramenta.","Confirmation, progress and reports in the tool window."),16,p.dim));
     body.child(workspace);
     const auto t=selected();auto det=panel(p).gap(S(14)).p(S(20));
     if(stacked)det.w(pct(100));else det.w(L(detailWidth)).shrink(0);
     det.child(label(tr("Detalhes da ferramenta","Tool details"),25,p.ink,730));
     auto titleRow=row().items_center().gap(S(12));
     titleRow.child(div().size(L(56),L(56)).rounded(S(12)).bg(p.soft).items_center().justify_center().child(icon(navIcon(t.id==3?3:t.category),iconColor(),32)));
-    titleRow.child(col().grow().min_w(L(0)).gap(S(4)).child(label(title(t),23,p.ink,730)).child(label(t.read_only?tr("Consulta","Inspection"):tr("Simulação","Simulation"),16,p.accent,600)));
+    titleRow.child(col().grow().min_w(L(0)).gap(S(4)).child(label(title(t),23,p.ink,730)).child(label(t.read_only?tr("Consulta","Inspection"):tr("Requer revisão","Review required"),16,p.accent,600)));
     det.child(titleRow).child(label(detail(t),18,p.dim)).child(div().h(L(1)).bg(p.line));
-    det.child(label(tr("Plano de simulação","Simulation plan"),21,p.ink,700));
-    for(auto line:{tr("Rever a descrição da ferramenta","Review the tool description"),tr("Verificar a selecção","Confirm the selected tool"),tr("Nenhuma alteração real","No actual system changes")}){
+    det.child(label(tr("Como funciona","How it works"),21,p.ink,700));
+    for(auto line:{tr("Rever a descrição da ferramenta","Review the tool description"),tr("Rever e confirmar na ferramenta","Review and confirm in the tool"),tr("Consultar e exportar resultados","Inspect and export results")}){
       det.child(row().items_center().gap(S(10)).child(icon("<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"3\"/><path d=\"m7 12 3 3 7-7\"/>",iconColor(),23)).child(label(line,17,p.ink)));
     }
     auto note=col().bg(p.soft).rounded(S(10)).p(S(12)).gap(S(6));
-    note.child(label(m.simulated?tr("Simulação concluída","Simulation complete"):tr("Modo seguro activo","Safe mode is active"),18,p.accent,700));
-    note.child(label(m.simulated?tr("0 operações reais, 0 ficheiros modificados.","0 real operations, 0 files modified."):tr("A manutenção permanece desactivada nesta prévia.","Maintenance remains disabled in this preview."),16,p.dim));
+    note.child(label(tr("Controlo de segurança","Safety controls"),18,p.accent,700));
+    note.child(label(engineStatus.empty()?tr("Nada é executado automaticamente. As alterações exigem confirmação.","Nothing runs automatically. Changes require confirmation."):engineStatus,16,p.dim));
     det.child(note);body.child(det);main.child(body);
-    main.child(label(tr("SpeedDisc · DanielPro  |  Prévia BamboUI — Focus","SpeedDisc · DanielPro  |  BamboUI preview — Focus"),14,p.dim));root.child(main);return root;
+    main.child(label(tr("SpeedDisc · DanielPro  |  Focus","SpeedDisc · DanielPro  |  Focus"),14,p.dim));root.child(main);return root;
 }
 void initAssets(const char* argv0) {
 #ifdef _WIN32
@@ -214,7 +245,16 @@ int main(int argc,char**argv){
     if(argc>1&&std::strcmp(argv[1],"--catalog-check")==0){
         if(std::size(tools)!=19||tools[2].id!=3)return 1;
         for(auto&t:tools)if(t.id<1||t.id>19||!*t.pt||!*t.en||!*t.pt_detail||!*t.en_detail)return 2;
-        std::puts("19 catalogue entries; no maintenance command bridge.");return 0;
+        std::puts("19 catalogue entries; explicit operation review handoff.");return 0;
+    }
+    if(argc>2&&std::strcmp(argv[1],"--open-tool")==0){
+        const int id=std::atoi(argv[2]);m.en=argc>3&&std::strcmp(argv[3],"en")==0;
+        if(!openTool(id,m.en,true))return 9;
+        #ifdef _WIN32
+        // QA entry point keeps the parent alive while the review window is open.
+        WaitForSingleObject(engineHandle,INFINITE); CloseHandle(engineHandle);engineHandle=nullptr;
+        #endif
+        return 0;
     }
     if(argc>2&&std::strcmp(argv[1],"--render")==0){
         int w=argc>3?std::atoi(argv[3]):1280,h=argc>4?std::atoi(argv[4]):800;
@@ -229,7 +269,7 @@ int main(int argc,char**argv){
         for(size_t i=0;i<rgba.size();i+=4)f.write(reinterpret_cast<const char*>(&rgba[i]),3);return f?0:5;
     }
     WindowOptions w;w.title="SpeedDisc | Focus · Escala adaptável";w.width=1400;w.height=900;w.size_limits.min_width=850;w.size_limits.min_height=620;
-    w.app.app_id="dev.danielpro.speeddisc.preview";w.app.wm_class="SpeedDiscPreview";w.app.desktop.name="SpeedDisc";w.app.install_user_desktop=false;
+    w.app.app_id="dev.danielpro.speeddisc.focus";w.app.wm_class="SpeedDiscFocus";w.app.desktop.name="SpeedDisc";w.app.install_user_desktop=false;
     std::ifstream ico(assetDir/"speeddisc.ico",std::ios::binary);if(ico)w.app.icon.ico.assign(std::istreambuf_iterator<char>(ico),{});
     return App::run(w,Theme::light(),view);
 }
