@@ -443,7 +443,7 @@ class Client {
         state_.errorMessage.clear();state_.errorCode.clear();state_.outcomeUnknown=false;
         state_.pendingAction=std::move(action);state_.busy=true;
         if(state_.pendingAction=="run"){
-            state_.progress={};state_.progressLog.clear();state_.exportResult={};
+            state_.progress={};state_.progressLog.clear();state_.result={};state_.exportResult={};
         }else if(state_.pendingAction=="startup"){
             state_.startupAvailable=false;state_.startupItems.clear();state_.warnings.clear();state_.itemsOmitted=0;state_.warningsOmitted=0;
         }else if(state_.pendingAction=="catalog"){
@@ -591,7 +591,8 @@ public:
         return queue("startup","{\"action\":\"startup\",\"lang\":"+detail::quote(lang)+"}");
     }
     bool run(std::string_view id,std::string_view lang,bool confirmed,bool winsock=false,const std::vector<std::string>& startupIDs={}){
-        if(!detail::validId(id)||!detail::language(lang)||startupIDs.size()>1024)return false;
+        if(!detail::validId(id)||!detail::language(lang)||startupIDs.size()>256)return false;
+        if(winsock&&id!="19")return false;
         if(!startupIDs.empty()&&(id!="14"||!confirmed))return false;
         std::string s="{\"action\":\"run\",\"id\":"+detail::quote(id)+",\"lang\":"+detail::quote(lang)
             +",\"confirmed\":"+(confirmed?"true":"false")+",\"winsock\":"+(winsock?"true":"false")+",\"startupIDs\":[";
