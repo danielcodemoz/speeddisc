@@ -763,7 +763,7 @@ func (s *deskState) openElevated() {
 	}
 	path, err := os.Executable()
 	if err == nil {
-		verb, exe, args := u16("runas"), u16(path), u16("--focus="+s.item.ID+" --lang="+s.l("pt", "en"))
+		verb, exe, args := u16("runas"), u16(path), u16("--focus="+s.item.ID+" --lang="+s.l("pt", "en")+map[bool]string{true: " --light", false: ""}[s.light])
 		n, _, _ := dShell.NewProc("ShellExecuteW").Call(s.win, ptr(verb), ptr(exe), ptr(args), 0, 1)
 		runtime.KeepAlive(verb)
 		runtime.KeepAlive(exe)
@@ -1129,6 +1129,10 @@ func monitorWorkArea(hwnd uintptr) dRect {
 	return dRect{R: int32(w), B: int32(h)}
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--focus-worker" {
+		focusWorkerMain()
+		return
+	}
 	runtime.LockOSThread()
 	dpiInit := dUser.NewProc("SetProcessDpiAwarenessContext")
 	if dpiInit.Find() == nil {
@@ -1147,6 +1151,9 @@ func main() {
 		if a == "--demo-running" {
 			s.demo = true
 			s.demoRunning = true
+		}
+		if a == "--light" {
+			s.light = true
 		}
 		if a == "--lang=en" {
 			s.lang = otherLang(LangPT)

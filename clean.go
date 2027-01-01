@@ -49,7 +49,7 @@ func CleanMatchingNotify(path string, patterns []string, tick func(int)) Stats {
 		}
 		return Stats{Err: err}
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
+	if fi.Mode()&os.ModeSymlink != 0 || cleanupPathUnsafe(path) {
 		return Stats{Err: ErrSymlink}
 	}
 	if !fi.IsDir() {
@@ -68,7 +68,7 @@ func CleanMatchingNotify(path string, patterns []string, tick func(int)) Stats {
 			continue
 		}
 		full := filepath.Join(path, e.Name())
-		if skipProtected(full) {
+		if skipProtected(full) || cleanupPathUnsafe(full) || !e.Type().IsRegular() {
 			st.Skipped++
 			continue
 		}
@@ -111,7 +111,7 @@ func measureTree(root string) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
+	if fi.Mode()&os.ModeSymlink != 0 || cleanupPathUnsafe(root) {
 		return 0, ErrSymlink
 	}
 	if !fi.IsDir() {
@@ -122,7 +122,7 @@ func measureTree(root string) (int64, error) {
 		if walkErr != nil || path == root {
 			return nil
 		}
-		if d.Type()&os.ModeSymlink != 0 {
+		if d.Type()&os.ModeSymlink != 0 || cleanupPathUnsafe(path) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -163,7 +163,7 @@ func cleanTreeNotify(root string, tick func(int)) (Stats, error) {
 		}
 		return Stats{}, err
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
+	if fi.Mode()&os.ModeSymlink != 0 || cleanupPathUnsafe(root) {
 		return Stats{}, ErrSymlink
 	}
 	if !fi.IsDir() {
@@ -180,7 +180,7 @@ func cleanTreeNotify(root string, tick func(int)) (Stats, error) {
 			noteTouched(tick, st.Removed+st.Skipped)
 			return nil
 		}
-		if d.Type()&os.ModeSymlink != 0 {
+		if d.Type()&os.ModeSymlink != 0 || cleanupPathUnsafe(path) {
 			st.Skipped++
 			noteTouched(tick, st.Removed+st.Skipped)
 			if d.IsDir() {
@@ -192,7 +192,7 @@ func cleanTreeNotify(root string, tick func(int)) (Stats, error) {
 			dirs = append(dirs, path)
 			return nil
 		}
-		if skipProtected(path) {
+		if skipProtected(path) || !d.Type().IsRegular() || cleanupPathUnsafe(path) {
 			st.Skipped++
 			noteTouched(tick, st.Removed+st.Skipped)
 			return nil
@@ -216,14 +216,16 @@ func cleanTreeNotify(root string, tick func(int)) (Stats, error) {
 	}
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
 	for _, d := range dirs {
-		_ = os.Remove(d)
+		if !cleanupPathUnsafe(d) {
+			_ = os.Remove(d)
+		}
 	}
 	return st, nil
 }
 
 func skipProtected(path string) bool {
 	b := strings.ToLower(filepath.Base(path))
-	if b == "speeddisc.exe" {
+	if b == "speeddisc.exe" || b == "speeddisc-bambo.exe" || b == "speeddisc-gui.exe" || strings.HasPrefix(b, "speeddisc-setup") {
 		return true
 	}
 	if strings.HasPrefix(b, "speeddisc-report-") {
