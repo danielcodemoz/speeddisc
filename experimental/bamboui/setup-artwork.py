@@ -30,7 +30,7 @@ def panel(width,height,name,header=False):
         d.rounded_rectangle((21*S,40*S,143*S,162*S),radius=24*S,fill=(232,236,220))
         size=94*S; l=logo.resize((size,size),Image.Resampling.LANCZOS); im.paste(l,((width*S-size)//2,54*S),l)
         centered(d,(82,189),"SpeedDisc",18,(246,246,232),True)
-        centered(d,(82,211),"FOCUS",11,(225,204,145),True)
+        centered(d,(82,211),"WINDOWS",10,(225,204,145),True)
         centered(d,(82,285),"DANIELPRO",9,(238,238,219),True)
     else:
         for i in range(3):

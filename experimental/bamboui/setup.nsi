@@ -8,17 +8,17 @@
 !ifndef OUTPUT
   !error "OUTPUT path is required"
 !endif
-Name "SpeedDisc Focus"
+Name "SpeedDisc"
 OutFile "${OUTPUT}"
-InstallDir "$LOCALAPPDATA\Programs\SpeedDisc Focus"
+InstallDir "$LOCALAPPDATA\Programs\SpeedDisc"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "DanielPro | SpeedDisc"
-VIProductVersion "0.3.0.1"
-VIAddVersionKey /LANG=1033 "ProductName" "SpeedDisc Focus"
-VIAddVersionKey /LANG=1033 "FileDescription" "SpeedDisc Focus Setup"
+VIProductVersion "0.3.1.0"
+VIAddVersionKey /LANG=1033 "ProductName" "SpeedDisc"
+VIAddVersionKey /LANG=1033 "FileDescription" "SpeedDisc Setup"
 VIAddVersionKey /LANG=1033 "CompanyName" "DanielPro"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.0 RC1"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.1"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "DanielPro"
 !define MUI_ICON "${PAYLOAD}\speeddisc.ico"
 !define MUI_UNICON "${PAYLOAD}\speeddisc.ico"
@@ -62,11 +62,11 @@ FunctionEnd
 Function CheckDir
   IfFileExists "$INSTDIR\*.*" 0 done
   IfFileExists "$INSTDIR\speeddisc-focus.install" done
-  MessageBox MB_OK|MB_ICONEXCLAMATION "Escolha uma pasta vazia ou uma instalação SpeedDisc Focus existente."
+  MessageBox MB_OK|MB_ICONEXCLAMATION "Escolha uma pasta vazia ou uma instalação SpeedDisc existente."
   Abort
   done:
 FunctionEnd
-Section "SpeedDisc Focus (required)" Core
+Section "SpeedDisc (required)" Core
   SectionIn RO
   Call CheckDir
   ; Do not replace an active executable. Check open/mapped files before writes.
@@ -103,30 +103,39 @@ Section "SpeedDisc Focus (required)" Core
   File "${PAYLOAD}\speeddisc-logo.png"
   File "${PAYLOAD}\speeddisc.ico"
   FileOpen $0 "$INSTDIR\speeddisc-focus.install" w
-  FileWrite $0 "SpeedDisc Focus 0.3.0 RC1"
+  FileWrite $0 "SpeedDisc 0.3.1"
   FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ${If} $Qa == "0"
     WriteRegStr HKCU "Software\DanielPro\SpeedDiscFocus" "InstallDir" "$INSTDIR"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayName" "SpeedDisc Focus"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.3.0 RC1"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayName" "SpeedDisc"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.3.1"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "Publisher" "DanielPro"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayIcon" "$INSTDIR\speeddisc.ico"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
     WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "NoModify" 1
     WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "NoRepair" 1
-    CreateShortcut "$SMPROGRAMS\SpeedDisc Focus.lnk" "$INSTDIR\SpeedDisc-Bambo.exe" "" "$INSTDIR\speeddisc.ico"
+    ; Migrate only the legacy shortcut belonging to the recorded installation.
+    ${If} $Existing == $INSTDIR
+      Delete "$SMPROGRAMS\SpeedDisc Focus.lnk"
+      IfFileExists "$DESKTOP\SpeedDisc Focus.lnk" 0 +3
+        CreateShortcut "$DESKTOP\SpeedDisc.lnk" "$INSTDIR\SpeedDisc-Bambo.exe" "" "$INSTDIR\speeddisc.ico"
+        Delete "$DESKTOP\SpeedDisc Focus.lnk"
+    ${EndIf}
+    CreateShortcut "$SMPROGRAMS\SpeedDisc.lnk" "$INSTDIR\SpeedDisc-Bambo.exe" "" "$INSTDIR\speeddisc.ico"
   ${EndIf}
 SectionEnd
 Section /o "Atalho no ambiente de trabalho / Desktop shortcut" DesktopShortcut
   ${If} $Qa == "0"
-    CreateShortcut "$DESKTOP\SpeedDisc Focus.lnk" "$INSTDIR\SpeedDisc-Bambo.exe" "" "$INSTDIR\speeddisc.ico"
+    CreateShortcut "$DESKTOP\SpeedDisc.lnk" "$INSTDIR\SpeedDisc-Bambo.exe" "" "$INSTDIR\speeddisc.ico"
   ${EndIf}
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   ReadRegStr $0 HKCU "Software\DanielPro\SpeedDiscFocus" "InstallDir"
   ${If} $0 == $INSTDIR
+    Delete "$SMPROGRAMS\SpeedDisc.lnk"
+    Delete "$DESKTOP\SpeedDisc.lnk"
     Delete "$SMPROGRAMS\SpeedDisc Focus.lnk"
     Delete "$DESKTOP\SpeedDisc Focus.lnk"
     DeleteRegKey HKCU "Software\DanielPro\SpeedDiscFocus"

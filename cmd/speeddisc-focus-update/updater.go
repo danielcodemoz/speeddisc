@@ -20,7 +20,7 @@ const (
 	installerName    = "SpeedDisc-Setup-Focus.exe"
 	focusPrefix      = "windows-focus-v"
 	releaseAPI       = "https://api.github.com/repos/" + repository + "/releases?per_page=100"
-	installedDefault = "0.3.0"
+	installedDefault = "0.3.1"
 	maxMetadata      = 8 << 20
 	maxInstaller     = 256 << 20
 )
@@ -83,7 +83,7 @@ func validAsset(tag string, a asset) bool {
 func choose(releases []release, installed string) (offer, error) {
 	best, ok := parseVersion(installed)
 	if !ok {
-		return offer{}, errors.New("invalid installed Focus version")
+		return offer{}, errors.New("invalid installed SpeedDisc version")
 	}
 	var result offer
 	for _, r := range releases {

@@ -46,7 +46,7 @@ func (l locale) text(pt, en string) string {
 
 func wide(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return p }
 func prompt(text string, flags uintptr) uintptr {
-	t, title := wide(text), wide("SpeedDisc Focus")
+	t, title := wide(text), wide("SpeedDisc")
 	result, _, _ := messageBox.Call(0, uintptr(unsafe.Pointer(t)), uintptr(unsafe.Pointer(title)), flags|0x10000)
 	runtime.KeepAlive(t)
 	runtime.KeepAlive(title)
@@ -195,10 +195,10 @@ func launchInstaller(file string) error {
 }
 
 func run() int {
-	manual := flag.Bool("check", false, "check for a stable Focus update")
+	manual := flag.Bool("check", false, "check for a stable SpeedDisc update")
 	quiet := flag.Bool("quiet", false, "remain silent when there is no available update or a network error")
 	lang := flag.String("lang", "pt", "pt or en")
-	installed := flag.String("version", installedDefault, "installed Focus stable version")
+	installed := flag.String("version", installedDefault, "installed SpeedDisc stable version")
 	flag.Parse()
 	l := locale(*lang == "en")
 	if *manual == *quiet || (*lang != "pt" && *lang != "en") || flag.NArg() != 0 {
@@ -224,11 +224,11 @@ func run() int {
 	}
 	if o.Version == "" {
 		if *manual {
-			prompt(l.text("Não há uma versão estável do Focus mais recente.", "No newer stable Focus release is available."), info)
+			prompt(l.text("Não há uma versão estável do SpeedDisc mais recente.", "No newer stable SpeedDisc release is available."), info)
 		}
 		return 0
 	}
-	if prompt("SpeedDisc Focus "+o.Version+"\n\n"+l.text(
+	if prompt("SpeedDisc "+o.Version+"\n\n"+l.text(
 		"Está disponível uma nova versão estável. Descarregar do repositório oficial? O instalador será verificado e não será executado sem nova confirmação.",
 		"A new stable version is available. Download from the official repository? The installer will be verified and will not run without another confirmation."), yesNo|info) != idYes {
 		return 0
@@ -257,8 +257,8 @@ func run() int {
 			break
 		}
 		if prompt(l.text(
-			"O instalador foi verificado. Termine qualquer trabalho e feche a janela Focus e as janelas das ferramentas SpeedDisc. Depois seleccione Repetir. Nada será fechado automaticamente.",
-			"The installer has been verified. Finish any work and close Focus and the SpeedDisc tool windows. Then choose Retry. Nothing will be closed automatically."), retryCancel|info) != idRetry {
+			"O instalador foi verificado. Termine qualquer trabalho e feche a SpeedDisc e as suas ferramentas. Depois seleccione Repetir. Nada será fechado automaticamente.",
+			"The installer has been verified. Finish any work and close SpeedDisc and its tool windows. Then choose Retry. Nothing will be closed automatically."), retryCancel|info) != idRetry {
 			return 0
 		}
 	}

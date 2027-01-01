@@ -1,15 +1,15 @@
-# SpeedDisc Focus 0.3.0 — unified Windows x64 release candidate
+# SpeedDisc 0.3.1 — Windows x64
 
-Focus is the single maintenance interface. The existing reviewed Go engine runs as
+SpeedDisc is the single maintenance interface. The existing reviewed Go engine runs as
 a same-user headless child through bounded local NDJSON, never automatically
-executes any operation, and enforces its original catalogue, confirmation,
-startup fingerprint, optional Winsock and administrator checks. The Focus review
-page shows actual step progress and detailed report rows in its own window.
+executes any modifying operation, and enforces its original catalogue, confirmation,
+startup fingerprint, optional Winsock and administrator checks. The SpeedDisc review
+page shows actual step progress and detailed report rows in the main window. Clicking an inspection card starts the read-only analysis directly; startup opens the read-only list.
 Unknown percentages remain unknown; full TXT/PDF reports are exported only to a
 user-selected new filename. An administrator-required operation requests normal
-Windows UAC for a new instance of the same Focus app, reviews again before
-running, and never silently elevates. No native maintenance review window is
-opened from the Focus dashboard. Windows security prompts are normal OS UI.
+Windows UAC for a new instance of SpeedDisc, reviews again before
+running, and never silently elevates. The optional Home action for administrator mode requests Windows authorization once for that session; every modifying action still needs explicit review. No native maintenance review window is
+opened from the SpeedDisc dashboard. Windows security prompts are normal OS UI.
 
 Includes theme + language + zoom, read-only troubleshooting and 90s health
 monitoring while running, optional daily/weekly read-only scheduled inspection
@@ -52,8 +52,8 @@ runtime/SDK notice completeness is still a release gate.
 ## QA
 `--qa-ui` prevents repair actions and automatic checks, and does not persist
 preferences/history. `--qa-run 3` explicitly exercises the real read-only tool in
-Focus without user interaction or modifications; only IDs 3, 15 and 17 are
-permitted in QA auto-run. `--open-tool 3 en` opens the same Focus review page,
+SpeedDisc without user interaction or modifications; only IDs 3, 15 and 17 are
+permitted in QA auto-run. `--open-tool 3 en` opens the same SpeedDisc review page,
 never automatically starts a command. `--render path.ppm width height light pt
 zoomMode page [tool]` is offscreen and read-only; pages 0–11 correspond to Home,
 Packages, Cleanup, Diagnostics, Advanced, Settings, About, Workbench, History,
