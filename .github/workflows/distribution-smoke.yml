@@ -58,4 +58,4 @@ jobs:
           $p = Start-Process (Join-Path $app 'Uninstall.exe') -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
           if ($p.ExitCode -ne 0 -or (Test-Path $reg) -or (Test-Path $unreg)) { throw 'Uninstall metadata remains' }
           if (!(Test-Path $marker) -or (Test-Path (Join-Path $app 'SpeedDisc-Bambo.exe'))) { throw 'Uninstall preservation check failed' }
-          Write-Host 'Exact setup, normal registration, Start Menu shortcut, reinstall and uninstall preservation passed. No system maintenance executed.'\n
+          Write-Host 'Exact setup, normal registration, Start Menu shortcut, reinstall and uninstall preservation passed. No system maintenance executed.'
