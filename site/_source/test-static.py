@@ -53,7 +53,7 @@ def setting(name):
  return next(ast.literal_eval(n.value) for n in build.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id==name for t in n.targets))
 linux_asset=setting('LINUX_RELEASE_URL')
 win_gui=setting('WINDOWS_GUI_RELEASE_URL')
-assert re.fullmatch(r'https://github\.com/danielcodemoz/speeddisc/releases/download/windows-gui-v[^/]+-preview\.\d+/SpeedDisc-GUI\.exe',win_gui)
+assert re.fullmatch(r'https://github\.com/danielcodemoz/speeddisc/releases/download/windows-focus-v\d+\.\d+\.\d+/SpeedDisc-Setup-Focus\.exe',win_gui)
 if linux_asset is not None:
  assert re.fullmatch(r'https://github\.com/danielcodemoz/speeddisc/releases/download/linux-v[^/]+/SpeedDisc-Linux-amd64\.tar\.gz',linux_asset)
 for p in [root/'index.html',root/'en/index.html']:
@@ -70,7 +70,7 @@ for p in [root/'index.html',root/'en/index.html']:
   for disclosure in (('Versão de teste','Só x64','navegador local','não requer sudo') if pt else ('Preview','x64 only','local browser','does not require sudo')):
    assert disclosure in homepage,disclosure
   assert '.tar.gz' in homepage
- for disclosure in (('Windows GUI (teste)','Consola estável v0.4.0','Windows GUI: versão de teste.','TXT ou PDF') if pt else ('Windows GUI preview','Stable console v0.4.0','Windows GUI: preview.','TXT or PDF')):
+ for disclosure in (('Descarregar SpeedDisc 0.3.1','Consola estável v0.4.0','SpeedDisc para Windows','TXT ou PDF','sem assinatura digital','SHA-256') if pt else ('Download SpeedDisc 0.3.1','Stable console v0.4.0','SpeedDisc for Windows','TXT or PDF','Unsigned installer','SHA-256')):
   assert disclosure in homepage,disclosure
  assert 'id="codigo-aberto"' in homepage and 'id="oss-title"' in homepage
  assert 'https://github.com/danielcodemoz/speeddisc"' in homepage
