@@ -44,7 +44,7 @@ var commands = [
   
   // System Information
   { cmd: "systeminfo", cat: "system", pt: "Informação detalhada do sistema: OS, CPU, RAM, updates", en: "Detailed system information: OS, CPU, RAM, updates" },
-  { cmd: "systeminfo | findstr /C:\"OS\"", cat: "system", pt: "Filtra apenas as linhas com 'OS' (nome e versão)", en: "Filters only lines with 'OS' (name and version)" },
+  { cmd: "systeminfo | findstr /C:\"OS\"", cat: "system", pt: "Filtra as linhas que contêm OS. O resultado depende do idioma do Windows.", en: "Matches lines containing OS. Results depend on the Windows language." },
   { cmd: "hostname", cat: "system", pt: "Mostra o nome do computador", en: "Shows the computer name" },
   { cmd: "whoami", cat: "system", pt: "Mostra o utilizador actual (domínio\\utilizador)", en: "Shows the current user (domain\\user)" },
   { cmd: "ver", cat: "system", pt: "Mostra a versão do Windows", en: "Shows Windows version" },
@@ -61,13 +61,13 @@ var commands = [
   // Processes
   { cmd: "tasklist", cat: "processes", pt: "Lista todos os processos em execução", en: "Lists all running processes" },
   { cmd: "tasklist /svc", cat: "processes", pt: "Lista processos com os serviços que executam", en: "Lists processes with the services they run" },
-  { cmd: "taskkill /IM notepad.exe", cat: "processes", pt: "Termina um processo pelo nome (substitua notepad.exe)", en: "Kills a process by name (replace notepad.exe)" },
-  { cmd: "taskkill /PID 1234 /F", cat: "processes", pt: "Força o término de um processo pelo PID", en: "Forces termination of a process by PID" },
+  { cmd: "taskkill /IM notepad.exe", cat: "processes", pt: "Pede o fecho das instâncias do Bloco de Notas. Guarda o trabalho antes de usar.", en: "Requests closure of Notepad instances. Save your work first." },
+  { cmd: "taskkill /PID 1234 /F", cat: "processes", pt: "Substitui 1234 pelo PID correcto. Forçar o fecho pode perder dados por guardar.", en: "Replace 1234 with the right PID. Forced termination can lose unsaved work." },
   { cmd: "services.msc", cat: "processes", pt: "Abre a gestão de Serviços do Windows", en: "Opens Windows Services management" },
   
   // Power Management
   { cmd: "powercfg /list", cat: "power", pt: "Lista todos os planos de energia disponíveis", en: "Lists all available power plans" },
-  { cmd: "powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", cat: "power", pt: "Activa o plano Alto desempenho (GUID do plano)", en: "Activates the High performance plan (plan GUID)" },
+  { cmd: "powercfg /setactive 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", cat: "power", pt: "Activa Alto desempenho se o plano existir. Pode aumentar o consumo de energia.", en: "Enables High performance if available. May increase power use." },
   { cmd: "powercfg /energy", cat: "power", pt: "Gera relatório de eficiência energética (energy-report.html)", en: "Generates energy efficiency report (energy-report.html)" },
   { cmd: "powercfg /batteryreport", cat: "power", pt: "Gera relatório de bateria (battery-report.html)", en: "Generates battery report (battery-report.html)" },
   { cmd: "shutdown /s /t 0", cat: "power", pt: "Desliga o computador imediatamente", en: "Shuts down the computer immediately" },
@@ -82,9 +82,9 @@ var commands = [
   { cmd: "diskmgmt.msc", cat: "diagnostics", pt: "Abre a Gestão de Discos", en: "Opens Disk Management" },
   { cmd: "gpupdate /force", cat: "diagnostics", pt: "Força actualização das políticas de grupo", en: "Forces Group Policy update" },
   { cmd: "gpresult /r", cat: "diagnostics", pt: "Mostra as políticas de grupo aplicadas ao utilizador e ao PC", en: "Shows Group Policies applied to user and computer" },
-  { cmd: "wmic bios get serialnumber", cat: "diagnostics", pt: "Obtém o número de série da BIOS", en: "Gets the BIOS serial number" },
-  { cmd: "wmic diskdrive get model,size,status", cat: "diagnostics", pt: "Lista discos com modelo, tamanho e estado", en: "Lists disks with model, size, and status" },
-  { cmd: "wmic memorychip get capacity", cat: "diagnostics", pt: "Mostra a capacidade de cada módulo de RAM", en: "Shows the capacity of each RAM module" },
+  { cmd: "wmic bios get serialnumber", cat: "diagnostics", pt: "Lê o número de série da BIOS. Requer WMIC, opcional em Windows recentes.", en: "Reads the BIOS serial number. Requires WMIC, optional on recent Windows versions." },
+  { cmd: "wmic diskdrive get model,size,status", cat: "diagnostics", pt: "Lista modelo, capacidade e estado dos discos. Requer WMIC, que pode estar ausente.", en: "Lists drive models, sizes and status. Requires WMIC, which may be absent." },
+  { cmd: "wmic memorychip get capacity", cat: "diagnostics", pt: "Mostra a capacidade de cada módulo de RAM em bytes. Requer WMIC.", en: "Displays RAM module sizes in bytes. Requires WMIC." },
   
   // Disk & Files
   { cmd: "dir /s /b *.log", cat: "disk", pt: "Procura ficheiros .log recursivamente (caminho completo)", en: "Searches for .log files recursively (full path)" },
@@ -93,9 +93,9 @@ var commands = [
   { cmd: "attrib +h +s pasta", cat: "disk", pt: "Marca a pasta como oculta e de sistema", en: "Makes folder hidden and system" },
   { cmd: "attrib -h -s pasta", cat: "disk", pt: "Remove os atributos de pasta oculta e de sistema", en: "Removes hidden and system attributes" },
   { cmd: "xcopy origem destino /e /h /k", cat: "disk", pt: "Copia pastas com subpastas, ocultos e atributos", en: "Copies folders with subfolders, hidden files, and attributes" },
-  { cmd: "robocopy origem destino /mir", cat: "disk", pt: "Espelha origem em destino (cuidado: apaga extras)", en: "Mirrors source to destination (careful: deletes extras)" },
+  { cmd: "robocopy origem destino /mir", cat: "disk", pt: "Espelha pastas. Substitui origem e destino com cuidado. Pode apagar ficheiros no destino.", en: "Mirrors folders. Replace source and destination carefully. May delete destination files." },
   { cmd: "diskpart", cat: "disk", pt: "Abre utilitário de gestão de discos (cuidado!)", en: "Opens disk management utility (be careful!)" },
-  { cmd: "cipher /w:C:\\pasta", cat: "disk", pt: "Sobrescreve o espaço livre do volume; pode impedir a recuperação de dados", en: "Overwrites free space on the volume; can prevent data recovery" }
+  { cmd: "cipher /w:C:\\pasta", cat: "disk", pt: "Sobrescreve o espaço livre de todo o volume que contém a pasta. Impede a recuperação de dados apagados.", en: "Overwrites free space on the entire volume containing the folder. Can prevent recovery of deleted files." }
 ];
 
 const messages = {

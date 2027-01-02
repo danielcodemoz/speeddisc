@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'experimental/bamboui/**'
+      - 'site/comandos.js'
       - '**/*.go'
       - 'scripts/verify-focus.ps1'
       - '.github/workflows/focus-windows.yml'
@@ -38,7 +39,7 @@ jobs:
           pwsh -NoProfile -File scripts\verify-focus.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: SpeedDisc-0.3.2-Windows-x64
+          name: SpeedDisc-0.3.3-Windows-x64
           path: ${{ runner.temp }}/sd-focus/verified/
           retention-days: 30
           if-no-files-found: error
