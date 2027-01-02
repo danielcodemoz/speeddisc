@@ -1,14 +1,26 @@
 # SpeedDisc
 
-Ferramenta portátil, num único ficheiro, para técnicos de informática. Abre uma consola no Windows, em português europeu por omissão, e escreve um relatório curto do que encontrou, do que fez e do que falhou.
-
-Não é um “otimizador” com percentagens. Não há números de velocidade inventados.
+Ferramentas de diagnóstico e manutenção do computador, com edições distintas para Windows e Linux. Não há percentagens de ganho inventadas.
 
 Sítio: https://speeddisc.danielpro.dev
 Código: https://github.com/danielcodemoz/speeddisc
 Licença: [MIT](LICENSE)
 
-Versão atual: **0.4.0**
+## Escolher a edição
+
+| Edição | Versão | Transferência |
+| --- | --- | --- |
+| Windows x64, interface gráfica (recomendada) | 0.3.3 | [Instalador](https://github.com/danielcodemoz/speeddisc/releases/tag/windows-focus-v0.3.3) |
+| Linux x64, interface no navegador local | 0.3.3 | [DEB, AppImage e portátil](https://github.com/danielcodemoz/speeddisc/releases/tag/linux-v0.3.3) |
+| Windows x64, consola portátil para técnicos | 0.4.0 | [Executável e perfis](https://github.com/danielcodemoz/speeddisc/releases/tag/v0.4.0) |
+
+Na edição gráfica para Windows, a análise inicial não exige administrador; intervenções que alterem o sistema exigem confirmação e, quando necessário, a autorização normal do Windows. A edição Linux oferece ferramentas de leitura e diagnóstico locais. A consola portátil pede administrador antes do menu: o número de versão 0.4.0 não é uma actualização da interface gráfica.
+
+O instalador Windows não tem assinatura digital. Confirma a origem, a versão e o SHA-256 na [página oficial](https://speeddisc.danielpro.dev/#obter). Uma correspondência de SHA-256 confirma a integridade face ao ficheiro publicado, não substitui uma assinatura digital nem comprova que o ficheiro é seguro. Se o Windows ou a tua organização bloquear o ficheiro, não prossigas. Mantém as protecções activas e contacta o suporte.
+
+## Guia da consola portátil (v0.4.0)
+
+As secções seguintes descrevem **apenas a consola para técnicos**.
 
 ## O que faz
 
@@ -70,18 +82,9 @@ No modo não-interativo:
 - Se o ponto de restauro falhar, o resto continua e fica registado no relatório
 - O código de saída é 0 quando tudo corre bem, diferente de 0 se houver erros graves
 
-### Aviso do SmartScreen (esperado)
+### Verificação de transferências e SmartScreen
 
-**O executável não está assinado por escolha.** Certificados de assinatura de código custam centenas de euros por ano. A confiança vem do código aberto (licença MIT, fonte no GitHub) em vez de um certificado comercial pago.
-
-O Windows vai mostrar **"O Windows protegeu o PC"** quando executar pela primeira vez. Isto é **normal e esperado**:
-
-1. Clique em **"Mais informações"**
-2. Clique em **"Executar mesmo assim"**
-
-A reputação do ficheiro melhora com o número de transferências ao longo do tempo. Eventualmente o SmartScreen pode deixar de avisar, mas o aviso inicial é previsto e seguro de ignorar quando o ficheiro vem das [Releases oficiais do GitHub](https://github.com/danielcodemoz/speeddisc/releases).
-
-**Não há assinatura falsa** nem tentativa de contornar o aviso. Não é um instalador escondido: o código está neste repositório.
+A consola portátil também não tem assinatura digital. Usa as [Releases oficiais](https://github.com/danielcodemoz/speeddisc/releases/tag/v0.4.0), confirma o nome, a versão e o SHA-256 indicado na [página oficial](https://speeddisc.danielpro.dev/#obter) e mantém as protecções activas. Se houver um aviso de perigo, bloqueio ou dúvida sobre a origem, não abras o ficheiro e contacta o suporte.
 
 #### Kits e perfis
 
@@ -131,13 +134,13 @@ O ficheiro `SpeedDisc-launch.ps1` é um script PowerShell opcional que explica o
 
 Frase de suporte para técnicos que entregam uma pen USB com o SpeedDisc a um utilizador final:
 
-> "Este programa mostra um aviso do Windows porque não tem assinatura digital paga. É código aberto do GitHub. Clique em 'Mais informações' e depois 'Executar mesmo assim'. O relatório fica ao lado do ficheiro."
+> "A consola não tem assinatura digital. Confirma a origem, a versão e o SHA-256 oficial. Se houver bloqueio, perigo ou dúvida, não abras o ficheiro e contacta o suporte. O relatório fica ao lado do ficheiro."
 
 ## Arquitetura
 
-**SpeedDisc é e continuará a ser um único executável de consola Go compilado.**
+**A edição portátil para técnicos é um executável de consola Go compilado.**
 
-Não é um `.bat`, não é um `.ps1`, não é um instalador. O ficheiro principal é e será sempre `SpeedDisc.exe` (ferramenta de consola Go). O launcher `SpeedDisc-launch.ps1` é opcional e apenas explica o SmartScreen — não substitui nem reimplementa a ferramenta.
+Não é um `.bat`, não é um `.ps1`, não é um instalador. O ficheiro principal desta edição é `SpeedDisc.exe` (ferramenta de consola Go). O launcher `SpeedDisc-launch.ps1` é opcional e apenas explica o SmartScreen — não substitui nem reimplementa a ferramenta.
 
 ## Como compilar
 
@@ -187,9 +190,9 @@ A pasta `site/` é a página estática para https://speeddisc.danielpro.dev. Nã
 - Documentação de capacidades de diagnóstico: inventário, ficheiros maiores, arranque, rede, bateria
 - Secção "Kits / Perfis" no site com cards para cada perfil
 - Documentação clara sobre SmartScreen no site e README (PT + EN)
-- Confirmação explícita: a ferramenta é e será sempre um .exe Go, nunca .bat/.ps1
+- Distribuição da consola como um .exe Go, sem depender de .bat/.ps1
 - Assinatura de código ADIADA até certificado OV pago estar disponível (por escolha)
-- Site atualizado com instruções "Mais informações → Executar mesmo assim"
+- A orientação de segurança actual está na secção de verificação de transferências acima.
 - Frase de suporte para técnicos de IT que entregam o ficheiro em pen USB
 
 **Mantém:**
@@ -210,15 +213,27 @@ MIT. Copyright (c) 2026 Daniel Marcos.
 
 # English
 
-SpeedDisc is a portable, single-file tool for IT technicians. It opens a Windows console, European Portuguese by default, and writes a short report of what it found, what it did, and what failed.
+Computer diagnostics and maintenance tools, with separate Windows and Linux editions. No invented speed-gain percentages.
 
-It is not a “booster” with percentages. There are no invented speed numbers.
-
-Site: https://speeddisc.danielpro.dev
+Site: https://speeddisc.danielpro.dev/en/
 Code: https://github.com/danielcodemoz/speeddisc
 License: [MIT](LICENSE)
 
-Current version: **0.4.0**
+## Choose your edition
+
+| Edition | Version | Download |
+| --- | --- | --- |
+| Windows x64 graphical interface (recommended) | 0.3.3 | [Installer](https://github.com/danielcodemoz/speeddisc/releases/tag/windows-focus-v0.3.3) |
+| Linux x64, local browser interface | 0.3.3 | [DEB, AppImage and portable packages](https://github.com/danielcodemoz/speeddisc/releases/tag/linux-v0.3.3) |
+| Windows x64 portable technician console | 0.4.0 | [Executable and profiles](https://github.com/danielcodemoz/speeddisc/releases/tag/v0.4.0) |
+
+In the Windows graphical edition, initial scans do not require administrator privileges; operations that change the system require confirmation and normal Windows authorization when necessary. The Linux edition provides local read-only diagnostic tools. The portable console requests administrator privileges before the menu opens: version 0.4.0 is not an upgrade to the graphical edition.
+
+The Windows installer is unsigned. Check the source, version and SHA-256 on the [official download page](https://speeddisc.danielpro.dev/en/#obter). A matching SHA-256 confirms integrity against the published artifact; it is not a digital signature or proof of safety. If Windows or your organization blocks the file, stop. Keep protections enabled and contact support.
+
+## Portable console guide (v0.4.0)
+
+The following sections describe **only the technician console**.
 
 ## What it does
 
@@ -280,18 +295,9 @@ In non-interactive mode:
 - If the restore point fails, the rest continues and is logged in the report
 - Exit code is 0 when everything succeeds, non-zero on serious errors
 
-### SmartScreen warning (expected)
+### Download verification and SmartScreen
 
-**The executable is unsigned by choice.** Code-signing certificates cost hundreds of euros per year. Trust comes from open source (MIT license, source on GitHub) instead of a paid commercial certificate.
-
-Windows will show **"Windows protected your PC"** when you run it for the first time. This is **normal and expected**:
-
-1. Click **"More info"**
-2. Click **"Run anyway"**
-
-The file's reputation improves with the number of downloads over time. Eventually SmartScreen may stop warning, but the initial warning is expected and safe to bypass when the file comes from the [official GitHub Releases](https://github.com/danielcodemoz/speeddisc/releases).
-
-**There is no fake signature** or attempt to bypass the warning. It is not a hidden installer: the source is in this repository.
+The portable console is also unsigned. Use the [official release](https://github.com/danielcodemoz/speeddisc/releases/tag/v0.4.0), verify the file name, version and SHA-256 on the [official download page](https://speeddisc.danielpro.dev/en/#obter), and keep protections enabled. If the file is flagged as unsafe, blocked or its source is uncertain, do not open it; contact support.
 
 ### Kits and profiles
 
@@ -341,13 +347,13 @@ The file `SpeedDisc-launch.ps1` is an optional PowerShell script that explains t
 
 Support sentence for technicians handing out a USB stick with SpeedDisc to an end user:
 
-> "This program shows a Windows warning because it has no paid digital signature. It's open source from GitHub. Click 'More info' then 'Run anyway'. The report will be saved next to the file."
+> "The console is unsigned. Verify its source, version and official SHA-256. If it is blocked, flagged as unsafe or uncertain, do not open it; contact support. The report will be saved next to the file."
 
 ## Architecture
 
-**SpeedDisc is and will remain a single Go console executable.**
+**The portable technician edition is a compiled Go console executable.**
 
-It is not a `.bat`, not a `.ps1`, not an installer. The main file is and always will be `SpeedDisc.exe` (a Go console tool). The launcher `SpeedDisc-launch.ps1` is optional and only explains SmartScreen — it does not replace or reimplement the tool.
+It is not a `.bat`, not a `.ps1`, not an installer. The main file for this edition is `SpeedDisc.exe` (a Go console tool). The launcher `SpeedDisc-launch.ps1` is optional and only explains SmartScreen — it does not replace or reimplement the tool.
 
 ## How to build
 
@@ -397,9 +403,9 @@ The `site/` folder is the static page for https://speeddisc.danielpro.dev. It is
 - Diagnostic capabilities documented: inventory, large files, startup, network, battery
 - "Kits / Profiles" section on site with cards for each profile
 - Clear SmartScreen documentation on site and README (PT + EN)
-- Explicit confirmation: the tool is and will always be a Go .exe, never .bat/.ps1
+- The console is distributed as a Go .exe, with no .bat/.ps1 dependency
 - Code signing DEFERRED until paid OV certificate is available (by choice)
-- Site updated with "More info → Run anyway" instructions
+- Current safety guidance is in the download verification section above.
 - Support sentence for IT technicians handing out the file on USB stick
 
 **Maintains:**
