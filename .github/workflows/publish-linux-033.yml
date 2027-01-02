@@ -1,0 +1,69 @@
+name: Verify and publish SpeedDisc Linux 0.3.3
+on:
+  pull_request:
+    paths: ['.github/workflows/publish-linux-033.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-linux-033.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the exact tested Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53234411311" | jq -e '.head_sha == "e98dcb61f5589fe8213ff8e70e457c94c24ba78c" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18440261018/zip" > verified.zip
+          echo '1ad49664e8adc070ae1287e65259cc91772298a26cb61c7c72822230621bcf3b  verified.zip' | sha256sum -c -
+          mkdir checked
+          cd checked
+          unzip ../verified.zip SpeedDisc-Linux-amd64.deb SpeedDisc-Linux-amd64.tar.gz SpeedDisc-Linux-x86_64.AppImage SHA256SUMS.txt
+          test "$(wc -l < SHA256SUMS.txt)" -eq 3
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          test "$(dpkg-deb -f SpeedDisc-Linux-amd64.deb Version)" = 0.3.3
+          test "$(dpkg-deb -f SpeedDisc-Linux-amd64.deb Architecture)" = amd64
+          file SpeedDisc-Linux-x86_64.AppImage | grep -i 'ELF 64-bit'
+          tar -tzf SpeedDisc-Linux-amd64.tar.gz | grep -x 'SpeedDisc-Linux-amd64/SpeedDisc-Linux'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: checked-linux-033
+          path: checked/
+          retention-days: 2
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielcodemoz/speeddisc'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the tested Linux packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name checked-linux-033
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          **SpeedDisc Linux 0.3.3 · x86-64**
+
+          Interface local em português e inglês. Seis diagnósticos, histórico de sessão, relatórios TXT e PDF, temas claro e escuro e escala de 60% a 500%. Pesquise 32 comandos de consulta. Clique no comando para copiar ou em Executar para consultar o resultado.
+
+          - Debian/Ubuntu: instale o .deb e abra SpeedDisc pelo menu.
+          - AppImage: permita a execução do ficheiro e abra-o. Sem FUSE, use `./SpeedDisc-Linux-x86_64.AppImage --appimage-extract-and-run`.
+          - Arquivo portátil: extraia o .tar.gz e execute `./SpeedDisc-Linux` na pasta extraída.
+
+          Use a aplicação com uma conta normal, sem sudo. Requer navegador local. A aplicação identifica utilitários em falta. Os relatórios podem conter caminhos e endereços locais. Ficheiros sem assinatura digital. Verifique o SHA-256.
+
+          **English** — Install the .deb on Debian/Ubuntu, mark the AppImage executable, or extract the portable archive. Run as a regular user. Six diagnostics, 32 read-only commands with separate copy and run actions, session history, PDF and TXT exports and adjustable zoom. Requires a local browser. Unsigned packages, check SHA-256.
+          NOTES
+          gh release create linux-v0.3.3 SpeedDisc-Linux-amd64.deb SpeedDisc-Linux-amd64.tar.gz SpeedDisc-Linux-x86_64.AppImage SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target d61baccaf330e9e1ae87ed043b2b2402ea6f6160 --latest=false --title 'SpeedDisc 0.3.3 · Linux x64' --notes-file notes.md
