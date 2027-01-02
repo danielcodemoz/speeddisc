@@ -1,268 +1,208 @@
-(() => {
-  'use strict';
-  const labels = {
-    pt: {
-      skip:'Saltar para o conteúdo', local:'Sessão local', language:'Idioma', dark:'Activar modo escuro', light:'Activar modo claro',
-      eyebrow:'UTILITÁRIOS LOCAIS PARA LINUX', heroA:'O teu sistema.', heroB:'Mais claro.',
-      lead:'Analisa disco, sistema e rede a partir de um só lugar. Revê os resultados e guarda os relatórios sem enviar dados para fora do computador.',
-      explore:'Explorar ferramentas', toolKicker:'BANCADA LOCAL', toolTitle:'Ferramentas', reference:'Referência', referenceKicker:'COMANDOS DE CONSULTA',
-      views:'Modo de visualização', catalog:'Catálogo', search:'Pesquisar ferramentas', searchRef:'Pesquisar comandos', categories:'Categorias',
-      all:'Todas', diagnostics:'Diagnóstico', disk:'Disco', categoryOther:'Outras', retry:'Tentar de novo',
-      reportKicker:'SAÍDA E EXPORTAÇÃO', reportTitle:'Relatório', empty:'Os resultados aparecem aqui depois de executares uma ferramenta.',
-      field:'Campo', value:'Resultado', pdf:'Guardar PDF', txt:'Guardar TXT', private:'Interface local · não requer uma conta',
-      loading:'A carregar as ferramentas…', catalogError:'Não foi possível carregar o catálogo. Confirma se o SpeedDisc continua aberto.',
-      count:(n)=>n===1?'1 ferramenta':n+' ferramentas', refCount:(n)=>n===1?'1 comando de consulta':n+' comandos de consulta',
-      noMatches:'Nenhuma correspondência. Experimenta outra pesquisa ou categoria.',
-      run:'Analisar', operating:'A analisar…', busy:'Análise em curso. Aguarda o resultado.', done:'Relatório disponível.', downloadReady:'Relatório pronto para guardar.',
-      runError:'Não foi possível terminar a análise.', elapsed:'Duração', noRows:'Não foram devolvidos detalhes.', warning:'Com ressalvas', failed:'Falhou', completed:'Concluído',
-      end:'Terminar sessão', endAsk:'Terminar sessão?', cancel:'Cancelar',
-      endNote:'O SpeedDisc deixa de correr. Guarda primeiro os relatórios que queres conservar.',
-      endError:'Não foi possível terminar a sessão. Confirma se a análise terminou e tenta de novo.',
-      closed:'Sessão terminada.', closedNote:'Podes fechar este separador ou abrir novamente o SpeedDisc para começar outra sessão.',
-      refNotice:'Referência apenas. Estes comandos são apresentados para consulta; não podem ser editados nem executados neste modo.'
-    },
-    en: {
-      skip:'Skip to content', local:'Local session', language:'Language', dark:'Enable dark mode', light:'Enable light mode',
-      eyebrow:'LOCAL UTILITIES FOR LINUX', heroA:'Your system.', heroB:'Clearer.',
-      lead:'Check storage, system and network in one place. Review results and save reports without sending data off your computer.',
-      explore:'Explore tools', toolKicker:'LOCAL WORKBENCH', toolTitle:'Tools', reference:'Reference', referenceKicker:'READ-ONLY COMMANDS',
-      views:'View mode', catalog:'Catalogue', search:'Search tools', searchRef:'Search commands', categories:'Categories',
-      all:'All', diagnostics:'Diagnostics', disk:'Storage', categoryOther:'Other', retry:'Try again',
-      reportKicker:'RESULTS AND EXPORTS', reportTitle:'Report', empty:'Results appear here after you run a tool.',
-      field:'Field', value:'Result', pdf:'Save PDF', txt:'Save TXT', private:'Local interface · no account required',
-      loading:'Loading tools…', catalogError:'Could not load the catalogue. Check that SpeedDisc is still running.',
-      count:(n)=>n===1?'1 tool':n+' tools', refCount:(n)=>n===1?'1 reference command':n+' reference commands',
-      noMatches:'No matches. Try another search or category.',
-      run:'Analyse', operating:'Analysing…', busy:'Analysis in progress. Wait for the result.', done:'Report available.', downloadReady:'Report is ready to save.',
-      runError:'The analysis could not finish.', elapsed:'Elapsed', noRows:'No details were returned.', warning:'With issues', failed:'Failed', completed:'Completed',
-      end:'End session', endAsk:'End session?', cancel:'Cancel',
-      endNote:'SpeedDisc will stop running. Save any reports you want to keep first.',
-      endError:'Could not end the session. Check that the analysis finished and try again.',
-      closed:'Session ended.', closedNote:'You can close this tab, or open SpeedDisc again to start another session.',
-      refNotice:'Reference only. These commands are shown for review; they cannot be edited or run in this view.'
-    }
-  };
-  const el = (id) => document.getElementById(id);
-  const storage = {
-    get(k) {try{return localStorage.getItem(k);}catch(_){return null;}},
-    set(k,v) {try{localStorage.setItem(k,v);}catch(_){}}
-  };
-  const validID = (v) => typeof v==='string' && /^[A-Za-z0-9_-]{1,120}$/.test(v);
-  const plain = (v) => typeof v==='string' ? v : v == null ? '' : String(v);
-  const norm = (v) => plain(v).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-  let language = storage.get('sd-linux-lang') === 'en' ? 'en' : 'pt';
-  const savedTheme = storage.get('sd-linux-theme');
-  let dark = savedTheme ? savedTheme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-  const translate = (k) => labels[language][k] || k;
-  let tasks=[], loading=true, loadError=false, category='all', view='tools', busyID='', latest=null, error='', epoch=0;
-  const make = (tag, text, css) => {
-    const n=document.createElement(tag);
-    if(text != null)n.textContent=text;
-    if(css)n.className=css;
-    return n;
-  };
-  function mark(what){
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-    svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('fill','none'); svg.setAttribute('stroke','currentColor');
-    svg.setAttribute('stroke-width','1.65'); svg.setAttribute('aria-hidden','true');
-    path.setAttribute('d',what==='disk'?'M5 3.5h14l2 12v4.7H3v-4.7zM3 15.5h18m-5 2.3h2m-6 0h1':'M3 5h18v13H3zM2 21h20M6 12h4l2-4 2.2 7 2-3H19');
-    svg.append(path); return svg;
+'use strict'
+const $=s=>document.querySelector(s), page=$('#page'), dialog=$('dialog'), sheet=$('#sheet')
+const paths={
+ home:'M3 10l9-7 9 7v11h-6v-7H9v7H3z',disk:'M3 4h18v16H3zM7 9h10M7 14h3',memory:'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+ diagnostics:'M2 12h5l3-9 4 18 3-9h5',network:'M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 19v1',
+ processes:'M4 20V9m5 11V4m6 16V11m5 9V6',commands:'M2 4h20v16H2zM6 9l3 3-3 3m6 0h5',
+ history:'M3 12a9 9 0 1 1 3 7M3 5v7h7m2-5v6l4 2',settings:'M3 6h6m4 0h8M3 12h11m4 0h3M3 18h4m4 0h10M9 4v4m7 2v4m-7 2v4',
+ end:'M12 2v9M6 5a9 9 0 1 0 12 0',arrow:'M3 12h18m-7-7 7 7-7 7',refresh:'M20 9a8.5 8.5 0 1 0 0 7m0-13v6h-6',
+ moon:'M20 16A9 9 0 0 1 8 4a9 9 0 1 0 12 12',sun:'M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1',
+ lang:'M3 5h12M9 2v3m4 0Q12 14 4 17M6 9l6 6m1 6 4-11 5 11m-7-4h5',
+ copy:'M8 8h12v13H8zM4 16H3V3h12v1',play:'M6 4l13 8-13 8z',shield:'M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6',file:'M5 3h9l5 5v13H5zM14 3v6h5M8 14h8m-8 3h6',
+ 'temp-estimate':'M3 5h7l2 3h9v12H3zM8 14h8', 'large-files':'M4 4h10l4 4v4M4 4v16h6m2-5a4 4 0 1 0 8 0 4 4 0 0 0-8 0m7 3 3 3'
+}
+function icon(k){
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),p=document.createElementNS(svg.namespaceURI,'path')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true')
+ p.setAttribute('d',paths[k]||paths.file);svg.append(p);return svg
+}
+function el(tag,css,...children){
+ const node=document.createElement(tag);if(css)node.className=css
+ node.append(...children.filter(x=>x!=null));return node
+}
+const txt=(tag,s)=>el(tag,'',s),row=(...kids)=>el('div','row',...kids)
+function button(label,action,key,css){
+ const b=el('button',css,key?icon(key):null,label);b.type='button';b.onclick=action;return b
+}
+let lang='pt',theme=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light',zoom=100,view='home',query='',filter='all'
+let metrics,tasks=[],commands=[],historyList=[],busy=false,pending=0,saving=Promise.resolve(),closed=false
+const tr=(pt,en)=>lang==='en'?en:pt
+const labels=()=>({home:tr('Início','Home'),disk:tr('Armazenamento','Storage'),diagnostics:tr('Diagnóstico','Diagnostics'),commands:tr('Comandos','Commands'),history:tr('Histórico','History'),settings:tr('Definições','Settings'),end:tr('Encerrar','End session'),all:tr('Todos','All'),memory:tr('Memória e CPU','Memory & CPU'),system:tr('Sistema','System'),network:tr('Rede','Network')})
+const normal=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+async function api(name,data){
+ const r=await fetch('api/'+name,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ if(!r.ok)throw Error(String(r.status))
+ return r.json()
+}
+const warn=s=>{$('#notice').textContent=s}
+function size(){
+ document.documentElement.style.fontSize=17*zoom/100+'px'
+ $('#app').classList.toggle('compact',innerWidth<zoom*9.9)
+ $('#app').classList.toggle('huge',innerWidth<zoom*2.72)
+ document.body.classList.toggle('huge',innerWidth<zoom*2.72)
+}
+function save(){
+ if(!metrics||metrics.demo)return
+ const v={lang,theme,zoom}
+ saving=saving.then(()=>api('preferences',v)).catch(()=>warn(tr('Não foi possível guardar as preferências.','Could not save preferences.')))
+}
+function scale(n){
+ if(!Number.isInteger(n)||n<60||n>500)return
+ zoom=n;size();save();if($('#zoom'))$('#zoom').value=n
+}
+addEventListener('resize',size)
+addEventListener('keydown',e=>{
+ if(!e.ctrlKey||e.altKey||!['+','=','-','0'].includes(e.key)||closed)return
+ e.preventDefault();scale(e.key==='0'?100:Math.max(60,Math.min(500,zoom+(e.key==='-'?-5:5))))
+})
+function nav(to){
+ view=to;query='';filter='all';warn('');draw();scrollTo(0,0)
+ $('h1').focus({preventScroll:true})
+}
+function changeTheme(){theme=theme==='dark'?'light':'dark';save();draw()}
+async function changeLang(){
+ const next=lang==='pt'?'en':'pt'
+ try{await catalogue(next);lang=next;save();draw()}catch{disconnected()}
+}
+function draw(){
+ const l=labels()
+ document.documentElement.lang=lang
+ document.documentElement.classList.toggle('dark',theme==='dark')
+ size()
+ const n=$('nav');n.replaceChildren()
+ for(const key of ['home','disk','diagnostics','commands','history','settings','end']){
+  const b=button(l[key],()=>key==='end'?finish():nav(key),key)
+  b.dataset.nav=key;if(view===key)b.setAttribute('aria-current','page')
+  n.append(b)
+ }
+ $('h1').textContent=view==='home'?tr('Visão geral','Overview'):l[view]
+ const dark=theme==='dark'
+ $('#bar').replaceChildren(button(tr('EN','PT'),changeLang,'lang'),button(dark?tr('Claro','Light'):tr('Escuro','Dark'),changeTheme,dark?'sun':'moon'))
+ $('#demo').hidden=!metrics?.demo
+ $('#demo').textContent=tr('Demonstração · dados fictícios','Demo · fictional data')
+ page.replaceChildren()
+ if(view==='home')home()
+ else if(view==='history')history()
+ else if(view==='settings')settings()
+ else cataloguePage()
+}
+function meter(label,r){
+ const fmt=n=>(n/1073741824).toLocaleString(lang,{maximumFractionDigits:1})+' GiB'
+ const bar=el('progress');bar.max=r.Total||1;bar.value=r.Free;bar.setAttribute('aria-label',label)
+ return el('div','meter',row(txt('span',label),txt('strong',r.Total?fmt(r.Free)+' / '+fmt(r.Total):tr('Indisponível','Unavailable'))),r.Total?bar:null)
+}
+function home(){
+ const featured=el('div','panel feature',el('small','',icon('diagnostics'),tr('ANÁLISE RÁPIDA','QUICK SCAN')),txt('h2',tr('Quanto espaço ocupam os temporários?','How much space do temporary files use?')),txt('p',tr('Estime o tamanho dos seus ficheiros em /tmp sem apagar nada.','Estimate the size of your files in /tmp without deleting anything.')),button(tr('Analisar agora','Scan now'),()=>run(byID('temp-estimate')),'arrow'))
+ const pc=el('div','panel',row(txt('h3',tr('Este computador','This computer')),button(tr('Actualizar','Refresh'),async e=>{
+  e.currentTarget.disabled=true;try{metrics=await api('overview');if(view==='home')draw()}catch{disconnected()}
+ },'refresh')),meter(tr('Disco disponível','Disk available'),metrics.disk),meter(tr('RAM disponível','RAM available'),metrics.ram),el('div','metrics',icon('shield'),tr('Análise local · apenas leitura','Local analysis · read only')))
+ page.append(el('div','hero',featured,pc),el('div','shortcuts',...['large-files','processes','network','commands'].map(id=>button(({ 'large-files':tr('Ficheiros grandes','Large files'),processes:tr('Processos','Processes'),network:labels().network,commands:labels().commands })[id],()=>id==='commands'?nav(id):run(byID(id)),id))))
+ page.append(el('div','title',txt('h2',tr('Diagnósticos rápidos','Quick diagnostics')),txt('small',tr('Sem privilégios de administrador','No root access required'))),el('div','grid',...['disk','memory','processes','network'].map(id=>card(byID(id)))))
+}
+const byID=id=>tasks.find(t=>t.id===id)
+function card(t){
+ const b=button(tr('Analisar','Analyse'),()=>run(t));b.append(icon('arrow'))
+ return el('article','card',row(el('span','tile',icon(t.id)),txt('small',labels()[t.category])),txt('h3',t.title),txt('p',t.detail),el('div','foot',b))
+}
+async function copy(t,b){
+ const s=b.querySelector('span')
+ try{
+  await navigator.clipboard.writeText(t.command);s.textContent=tr('Copiado','Copied')
+  setTimeout(()=>{s.textContent=tr('Copiar','Copy')},1800)
+ }catch{
+  const r=document.createRange();r.selectNodeContents(b.querySelector('code'));getSelection().removeAllRanges();getSelection().addRange(r)
+  s.textContent=tr('Prima Ctrl+C','Press Ctrl+C')
+ }
+}
+function command(t){
+ const c=button(txt('code',t.command),()=>copy(t,c),'copy','copy')
+ const live=txt('span',tr('Copiar','Copy'));live.setAttribute('aria-live','polite');c.append(live)
+ const b=button(tr('Executar','Run'),()=>run(t),'play');b.disabled=t.missing
+ return el('article','command',row(c,b),txt('p',t.detail),t.missing?el('p','warn',tr('Utilitário em falta · ','Missing utility · ')+t.command.split(' ')[0]):null)
+}
+function cataloguePage(){
+ const cmd=view==='commands',list=cmd?commands:tasks.filter(t=>t.category===view)
+ const search=el('input');search.type='search';search.value=query;search.placeholder=tr('Pesquisar por nome ou função','Search by name or purpose');search.setAttribute('aria-label',search.placeholder)
+ const out=el('div',cmd?'list':'grid'),count=el('small'),chips=el('div','controls')
+ count.setAttribute('aria-live','polite')
+ function update(){
+  const found=list.filter(t=>(!cmd||filter==='all'||t.category===filter)&&normal(t.title+' '+t.detail+' '+t.command).includes(normal(query.trim())))
+  count.textContent=found.length+' / '+list.length
+  out.replaceChildren(...found.map(cmd?command:card))
+  if(!found.length)out.append(el('p','empty',tr('Sem resultados. Altere a pesquisa ou o filtro.','No matches. Try another search or filter.')))
+  for(const b of chips.children)b.setAttribute('aria-pressed',String(b.dataset.tab===filter))
+ }
+ search.oninput=()=>{query=search.value;update()}
+ if(cmd){
+  page.append(txt('p',tr('Clique no comando para copiar. «Executar» mostra o resultado aqui, sem sudo.','Click a command to copy. Run shows the output here without sudo.')))
+  for(const id of ['all','disk','memory','system','network']){
+   const b=button(labels()[id],()=>{filter=id;update()});b.dataset.tab=id;chips.append(b)
   }
-  function applyLabels(){
-    document.documentElement.lang=language;
-    document.documentElement.dataset.theme=dark?'dark':'light';
-    document.querySelectorAll('[data-i]').forEach((n)=>n.textContent=translate(n.dataset.i));
-    document.querySelectorAll('[data-aria]').forEach((n)=>n.setAttribute('aria-label',translate(n.dataset.aria)));
-    document.querySelectorAll('[data-lang]').forEach((n)=>n.setAttribute('aria-pressed',String(n.dataset.lang===language)));
-    document.querySelectorAll('[data-view]').forEach((n)=>n.setAttribute('aria-pressed',String(n.dataset.view===view)));
-    el('theme').setAttribute('aria-pressed',String(dark));
-    el('theme').setAttribute('aria-label',translate(dark?'light':'dark'));
-    el('search').placeholder=translate(view==='ref'?'searchRef':'search');
-    document.querySelector('[data-i="search"]').textContent=el('search').placeholder;
-    document.querySelector('[data-i="toolKicker"]').textContent=translate(view==='ref'?'referenceKicker':'toolKicker');
-    el('tools-title').textContent=translate(view==='ref'?'reference':'toolTitle');
-  }
-  function categoryLabel(k){
-    return ['all','diagnostics','disk'].includes(k)?translate(k):translate('categoryOther');
-  }
-  function syncFilters(){
-    const prev=document.activeElement?.dataset?.category;
-    const groups=Array.from(new Set(tasks.map(t=>t.category).filter(Boolean)));
-    const frag=document.createDocumentFragment();
-    ['all',...groups.filter(k=>k!=='all')].forEach((key)=>{
-      const button=make('button',categoryLabel(key),'filter');
-      button.type='button'; button.dataset.category=key;
-      button.setAttribute('aria-pressed',String(category===key));
-      frag.append(button);
-    });
-    el('filters').replaceChildren(frag);
-    if(prev)Array.from(el('filters').children).find(n=>n.dataset.category===prev)?.focus();
-  }
-  function renderCards(){
-    const status=el('catalog-status'), cards=el('cards'), retry=el('retry');
-    retry.hidden=!loadError;
-    cards.setAttribute('aria-busy',String(loading));
-    if(loading || loadError) {
-      cards.replaceChildren(); status.textContent=translate(loading?'loading':'catalogError'); return;
-    }
-    const q=norm(el('search').value).trim();
-    const shown=tasks.filter((t)=>(category==='all'||t.category===category) && (view!=='ref'||t.command)
-      && (!q||norm([t.title,t.detail,t.command,categoryLabel(t.category)].join(' ')).includes(q)));
-    status.textContent=shown.length ? (view==='ref'?translate('refCount')(shown.length)+' · '+translate('refNotice'):translate('count')(shown.length)) : translate('noMatches');
-    const frag=document.createDocumentFragment();
-    shown.forEach((t)=>{
-      const card=make('article',null,'card');
-      const tag=make('div',null,'card-meta'); tag.append(mark(t.category),make('span',categoryLabel(t.category)));
-      card.append(tag,make('h3',t.title),make('p',t.detail));
-      if(t.command)card.append(make('code',t.command));
-      if(view==='tools'){
-        const action=make('button',translate(t.id===busyID?'operating':'run'),'button subtle');
-        action.type='button'; action.dataset.run=t.id; action.disabled=Boolean(busyID);
-        action.setAttribute('aria-label',action.textContent+': '+t.title);
-        card.append(action);
-      }
-      frag.append(card);
-    });
-    cards.replaceChildren(frag);
-  }
-  function syncRunButtons(){
-    el('end').disabled=Boolean(busyID);
-    Array.from(el('cards').querySelectorAll('button[data-run]')).forEach((action)=>{
-      action.textContent=translate(action.dataset.run===busyID?'operating':'run');
-      action.disabled=Boolean(busyID);
-      const task=tasks.find(t=>t.id===action.dataset.run);
-      action.setAttribute('aria-label',action.textContent+(task?': '+task.title:''));
-    });
-  }
-  function statusOf(v){
-    const s=norm(v);
-    if(/ressalv|issues|warn|partial/.test(s))return ['warning','warn'];
-    if(/falhou|failed|error/.test(s))return ['failed','warn'];
-    if(/conclu|complet|success/.test(s))return ['completed','ok'];
-    return ['', 'ok'];
-  }
-  function showReport(){
-    const empty=el('report-empty'), result=el('report-result'), live=el('report-live');
-    el('report').setAttribute('aria-busy',String(Boolean(busyID)));
-    empty.hidden=Boolean(latest)&&!busyID;
-    result.hidden=!latest||Boolean(busyID);
-    el('report-alert').hidden=!error;
-    el('report-alert').textContent=error;
-    live.textContent=busyID?translate('busy'):latest?translate('done'):'';
-    empty.querySelector('p').textContent=translate(busyID?'busy':'empty');
-    if(result.hidden){
-      el('exports').hidden=true;
-      for(const type of ['pdf','txt'])el('export-'+type).removeAttribute('href');
-      return;
-    }
-    el('result-title').textContent=plain(latest.title);
-    const [status,level]=statusOf(latest.status);
-    el('result-status').textContent=status?translate(status):plain(latest.status);
-    el('result-status').dataset.level=level;
-    el('result-duration').textContent=plain(latest.duration)?translate('elapsed')+': '+plain(latest.duration):'';
-    const rows=Array.isArray(latest.rows)?latest.rows.slice(0,500):[];
-    const frag=document.createDocumentFragment();
-    if(!rows.length){
-      const tr=make('tr'), td=make('td',translate('noRows')); td.colSpan=2;
-      tr.append(td);frag.append(tr);
-    }
-    for(const row of rows){
-      if(!row||typeof row!=='object')continue;
-      const tr=make('tr'); tr.append(make('td',plain(row.label)),make('td',plain(row.value)));frag.append(tr);
-    }
-    el('result-rows').replaceChildren(frag);
-    const canExport=validID(latest.id);
-    el('exports').hidden=!canExport;
-    for(const type of ['pdf','txt']){
-      const link=el('export-'+type);
-      if(canExport)link.href='api/report?'+new URLSearchParams({id:latest.id,format:type});
-      else link.removeAttribute('href');
-    }
-  }
-  async function load(){
-    const generation=++epoch;
-    loading=true;loadError=false;renderCards();
-    try {
-      const res=await fetch('api/tasks?'+new URLSearchParams({lang:language}),{cache:'no-store'});
-      const data=await res.json();
-      if(!res.ok||!Array.isArray(data))throw Error('invalid catalogue');
-      if(generation!==epoch)return;
-      tasks=data.filter(t=>t&&validID(t.id)&&typeof t.category==='string'&&typeof t.title==='string');
-      if(!tasks.some(t=>t.category===category))category='all';
-      syncFilters();
-    } catch(_) {
-      if(generation!==epoch)return;
-      loadError=true;
-    } finally {
-      if(generation===epoch){loading=false;renderCards();}
-    }
-  }
-  async function run(id){
-    if(busyID||view!=='tools'||!tasks.some(t=>t.id===id))return;
-    busyID=id;error='';syncRunButtons();showReport();
-    el('report').focus({preventScroll:true});
-    el('report').scrollIntoView({block:'nearest',behavior:'instant'});
-    try {
-      const res=await fetch('api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,lang:language}),cache:'no-store'});
-      const data=await res.json();
-      if(!res.ok||!data||typeof data.title!=='string') throw Error('invalid result');
-      latest=data;
-    } catch(_) {
-      latest=null;error=translate('runError');
-    } finally {
-      busyID='';syncRunButtons();showReport();
-    }
-  }
-  el('filters').addEventListener('click',(e)=>{
-    const b=e.target.closest('button[data-category]'); if(!b)return;
-    category=b.dataset.category;
-    Array.from(el('filters').children).forEach(n=>n.setAttribute('aria-pressed',String(n===b)));
-    renderCards();
-  });
-  el('cards').addEventListener('click',(e)=>{
-    const b=e.target.closest('button[data-run]'); if(b&&!b.disabled)void run(b.dataset.run);
-  });
-  el('search').addEventListener('input',renderCards);
-  el('retry').addEventListener('click',()=>{void load();});
-  el('theme').addEventListener('click',()=>{
-    dark=!dark;storage.set('sd-linux-theme',dark?'dark':'light');applyLabels();renderCards();showReport();
-  });
-  document.querySelectorAll('[data-view]').forEach((b)=>b.addEventListener('click',()=>{
-    view=b.dataset.view;applyLabels();renderCards();
-  }));
-  document.querySelectorAll('[data-lang]').forEach((b)=>b.addEventListener('click',()=>{
-    if(language===b.dataset.lang)return;
-    language=b.dataset.lang;storage.set('sd-linux-lang',language);error=error?translate('runError'):'';
-    applyLabels();showReport();void load();
-  }));
-  const endDialog=el('end-dialog');
-  let closing=false;
-  el('end').addEventListener('click',()=>{
-    if(busyID)return;
-    el('end-error').hidden=true;
-    endDialog.showModal();
-  });
-  el('end-cancel').addEventListener('click',()=>{if(!closing)endDialog.close();});
-  endDialog.addEventListener('cancel',(e)=>{if(closing)e.preventDefault();});
-  el('end-confirm').addEventListener('click',async()=>{
-    if(closing||busyID)return;
-    closing=true;
-    const confirm=el('end-confirm'), cancel=el('end-cancel'), alert=el('end-error');
-    confirm.disabled=true;cancel.disabled=true;alert.hidden=true;
-    try{
-      const res=await fetch('api/close',{method:'POST',cache:'no-store'});
-      const data=await res.json();
-      if(!res.ok||!data.closed)throw Error('close failed');
-      endDialog.close();
-      el('main').hidden=true;document.querySelector('.skip').hidden=true;
-      document.querySelector('.top-controls').hidden=true;
-      el('closed').hidden=false;el('closed').focus();
-    }catch(_){
-      alert.textContent=translate('endError');alert.hidden=false;
-    }finally{
-      closing=false;confirm.disabled=false;cancel.disabled=false;
-    }
-  });
-  applyLabels();showReport();void load();
-})();
+ }
+ page.append(el('div','tools',search,button(tr('Limpar','Clear'),()=>{query=search.value='';filter='all';update();search.focus()}),count),chips,el('div','title'),out);update()
+}
+function settings(){
+ const input=el('input');input.type='number';input.min=60;input.max=500;input.value=zoom;input.id='zoom';input.setAttribute('aria-label',tr('Percentagem','Percentage'))
+ function apply(){input.required=true;if(input.reportValidity())scale(input.valueAsNumber)}
+ input.onkeydown=e=>{if(e.key==='Enter')apply()}
+ page.append(el('div','settings',el('div','panel',txt('h2',tr('Escala da interface','Interface scale')),txt('p',tr('De 60% a 500%. Ctrl + e Ctrl − ajustam a escala. Ctrl 0 repõe 100%.','From 60% to 500%. Ctrl + and Ctrl − adjust zoom. Ctrl 0 restores 100%.')),el('div','controls',button('−',()=>scale(Math.max(60,zoom-5))),input,'%',button('+',()=>scale(Math.min(500,zoom+5))),button(tr('Aplicar','Apply'),apply,null,'primary'),button('100%',()=>scale(100)))),
+ el('div','panel',txt('h2','SpeedDisc Linux '+metrics.version),txt('p',tr('Os dados dos relatórios ficam nesta sessão. A sessão termina após 30 minutos de inactividade. Apenas o idioma, o tema e a escala são guardados nas preferências.','Reports stay in this session. The session expires after 30 idle minutes. Only language, theme and zoom are saved in preferences.')),button(labels().end,finish,'end'))))
+}
+function history(){
+ page.append(txt('p',tr('Últimos oito resultados desta sessão.','Last eight results from this session.')))
+ for(const r of historyList){
+  const b=button(r.title,()=>result(r),r.cmd?'commands':'file','history')
+  b.append(txt('small',r.status+' · '+r.time));page.append(b)
+ }
+ if(!historyList.length)page.append(el('div','title',txt('p',tr('Ainda não executou nenhuma análise.','No analyses yet.'))))
+}
+function modal(title,...kids){
+ const heading=txt('h2',title);heading.id='heading'
+ sheet.replaceChildren(heading,...kids)
+ if(!dialog.open)dialog.showModal()
+ dialog.scrollTop=0
+}
+const dismiss=()=>button(tr('Fechar','Close'),()=>dialog.close())
+dialog.oncancel=e=>{if(busy)e.preventDefault()}
+function result(r){
+ const table=el('dl')
+ for(const x of r.rows)table.append(el('div','',txt('dt',x.label),txt('dd',x.value)))
+ const downloads=['txt','pdf'].map(format=>{
+  const a=el('a','',icon('file'),format.toUpperCase());a.href='api/report?id='+encodeURIComponent(r.id)+'&format='+format;a.download='';return a
+ })
+ modal(r.title,txt('p',r.status+' · '+r.duration),r.cmd?txt('pre',r.rows.map(x=>x.value).join('\n')):table,txt('small',tr('Reveja nomes, endereços e caminhos antes de partilhar o relatório.','Review names, addresses and paths before sharing reports.')),row(el('div','controls',...downloads),dismiss()))
+}
+async function run(t){
+ if(busy||t.missing)return
+ busy=true
+ modal(t.title,txt('p',tr('A analisar…','Analysing…')),el('progress'))
+ try{
+  const r=await api('run',{id:t.id,lang});r.cmd=t.id.startsWith('cmd-');r.time=new Date().toLocaleTimeString(lang)
+  historyList.unshift(r);historyList.length=Math.min(8,historyList.length)
+  if(view==='history')history()
+  result(r)
+ }catch(e){modal(t.title,txt('p',e.message==='409'?tr('Já existe uma análise em curso.','Another analysis is in progress.'):tr('Não foi possível concluir. Se a sessão expirou, volte a abrir o SpeedDisc.','Unable to finish. If your session expired, reopen SpeedDisc.')),dismiss())}
+ finally{busy=false}
+}
+function finish(){
+ modal(tr('Encerrar sessão?','End session?'),txt('p',tr('Os relatórios não guardados deixarão de estar disponíveis.','Unsaved reports will no longer be available.')),row(dismiss(),button(labels().end,async()=>{
+  try{await saving;await api('close',{});closed=true;dialog.close();document.body.replaceChildren(el('main','',txt('h1','SpeedDisc'),txt('p',tr('Sessão encerrada. Pode fechar este separador.','Session ended. You can close this tab.'))))}
+  catch{modal('SpeedDisc',txt('p',tr('Não foi possível encerrar a sessão.','Could not end the session.')),dismiss())}
+ },'end','primary')))
+}
+async function catalogue(locale){
+ const both=await Promise.all(['tasks','commands'].map(k=>api(k+'?lang='+locale)));[tasks,commands]=both
+}
+function disconnected(){
+ warn(tr('Sem ligação à aplicação local. Se a sessão expirou, reabra o SpeedDisc.','Local app unavailable. If your session expired, reopen SpeedDisc.'))
+ page.replaceChildren(button(tr('Tentar novamente','Retry'),start,'refresh'))
+}
+async function start(){
+ try{
+  warn('');metrics=await api('overview')
+  const prefs=metrics.demo?null:await api('preferences').catch(()=>null)
+  if(prefs){lang=prefs.lang;theme=prefs.theme;zoom=prefs.zoom}
+  await catalogue(lang);draw()
+ }catch{disconnected()}
+}
+start()

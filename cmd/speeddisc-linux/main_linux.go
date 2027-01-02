@@ -34,7 +34,7 @@ import (
 //go:embed web
 var web embed.FS
 
-const version = "0.1.0-preview"
+const version = "0.3.3"
 
 type taskView struct {
 	ID       string `json:"id"`
@@ -42,6 +42,7 @@ type taskView struct {
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
 	Command  string `json:"command"`
+	Missing  bool   `json:"missing"`
 }
 type rowView struct {
 	Label string `json:"label"`
@@ -140,11 +141,22 @@ func (d *desk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (d *desk) api(w http.ResponseWriter, r *http.Request, endpoint string) {
 	switch {
+	case endpoint == "api/overview" && r.Method == "GET":
+		jsonTo(w, 200, overview(d.demo))
+	case endpoint == "api/preferences" && !d.demo:
+		settings(w, r)
+	case endpoint == "api/commands" && r.Method == "GET":
+		lang := language(r.URL.Query().Get("lang"))
+		out := make([]taskView, 0, len(tools))
+		for _, t := range tools {
+			out = append(out, taskView{"cmd-" + t.ID, t.Category, t.Command, local(lang, t.PT, t.EN), t.Command, !d.demo && executable(strings.Fields(t.Command)[0]) == ""})
+		}
+		jsonTo(w, 200, out)
 	case endpoint == "api/tasks" && r.Method == http.MethodGet:
 		from := linuxdesk.Tasks(language(r.URL.Query().Get("lang")))
 		out := make([]taskView, 0, len(from))
 		for _, t := range from {
-			out = append(out, taskView{t.ID, t.Category, t.Title, t.Detail, t.Command})
+			out = append(out, taskView{t.ID, t.Category, t.Title, t.Detail, t.Command, false})
 		}
 		jsonTo(w, 200, out)
 	case endpoint == "api/run" && r.Method == http.MethodPost:
@@ -172,6 +184,14 @@ func (d *desk) api(w http.ResponseWriter, r *http.Request, endpoint string) {
 				break
 			}
 		}
+		var command *tool
+		for _, t := range tools {
+			if req.ID == "cmd-"+t.ID {
+				command = &t
+				selected = &linuxdesk.Task{ID: req.ID, Title: t.Command}
+				break
+			}
+		}
 		if selected == nil {
 			problem(w, 404, "Unknown task")
 			return
@@ -188,6 +208,8 @@ func (d *desk) api(w http.ResponseWriter, r *http.Request, endpoint string) {
 		var res report.Result
 		if d.demo {
 			res = demoResult(*selected, lang)
+		} else if command != nil {
+			res = runTool(ctx, *command, lang)
 		} else {
 			res = d.runTask(ctx, selected.ID, lang)
 		}
@@ -306,10 +328,15 @@ func main() {
 	d.last.Store(time.Now().UnixNano())
 	srv.Handler = d
 	url := "http://" + d.host + d.prefix
-	fmt.Println("SpeedDisc Linux · Portátil / Portable ·", version)
-	fmt.Println(url)
+	fmt.Println("SpeedDisc Linux", version)
 	if !*noOpen && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "") {
-		go func() { _ = exec.Command("xdg-open", url).Run() }()
+		go func() {
+			if exec.Command("xdg-open", url).Run() != nil {
+				fmt.Println(url)
+			}
+		}()
+	} else {
+		fmt.Println(url)
 	}
 	go func() {
 		t := time.NewTicker(time.Minute)
