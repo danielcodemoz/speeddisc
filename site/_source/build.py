@@ -70,8 +70,8 @@ ICONS={
 'external-link':'<path d="M14 3h7v7m-9 2 9-9M9 4H3v17h17v-6"/>'}
 def icon(name):return f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{ICONS[name]}</svg>' 
 def head(l,title,desc,path,alternate):
- privacy='<meta name="referrer" content="strict-origin"><meta http-equiv="Content-Security-Policy" content="base-uri \'none\'; object-src \'none\'">' if path=='/' else ''
- wing='<link rel="stylesheet" href="win-guide.css?v=1">' if path=='/' else ''
+ privacy='<meta name="referrer" content="strict-origin"><meta http-equiv="Content-Security-Policy" content="base-uri \'none\'; object-src \'none\'">' if path in ('/','/en/') else ''
+ wing='<link rel="stylesheet" href="/win-guide.css?v=1">' if path in ('/','/en/') else ''
  return f'''<!doctype html><html lang="{'pt-PT' if l=='pt' else 'en'}" data-theme="light"><head><meta charset="utf-8">{privacy}<meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} · SpeedDisc</title><meta name="description" content="{esc(desc)}"><meta name="theme-color" content="#f6f7f3"><link rel="icon" href="/favicon.ico"><link rel="canonical" href="https://speeddisc.danielpro.dev{path}"><link rel="alternate" hreflang="{'en' if l=='pt' else 'pt'}" href="https://speeddisc.danielpro.dev{alternate}"><meta property="og:title" content="{esc(title)} · SpeedDisc"><meta property="og:description" content="{esc(desc)}"><meta property="og:type" content="website"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/redesign.v1.css"><link rel="stylesheet" href="/atmosphere.v2.css?v=2.3"><link rel="stylesheet" href="/scrollbars.v1.css">{'<link rel="stylesheet" href="/platform-downloads.v1.css"><link rel="stylesheet" href="/focus.v3.css">' if path in ('/','/en/') else ''}<script>try{{let t=localStorage.getItem('sd-theme');document.documentElement.dataset.theme=t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}}catch(e){{}}</script>{wing}</head><body>'''
 def header(l,alternate):
  t=T[l]
@@ -82,7 +82,7 @@ def footer(l,homepage=False):
  extra=''
  if homepage:
   extra='<script defer src="/js/apoiar.js?v=3.0.0" data-variant="free"></script>'
-  if l=='pt': extra+='<script defer src="win-guide.js?v=2"></script>'
+  extra+='<script defer src="/win-guide.js?v=2"></script>'
  return f'''<footer class="shell footer"><a class="brand" href="{t['home']}">SpeedDisc.</a><p>{t['footer']}</p><div><a href="https://danielpro.dev">Daniel Marcos · danielpro.dev</a><span>{support} · © 2026 · <a href="{REPO}">{t['ossFooter']}</a></span></div></footer><script src="/redesign.v1.js"></script>{extra}</body></html>'''
 def oss_banner(l):
  t=T[l]

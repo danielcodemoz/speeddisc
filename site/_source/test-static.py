@@ -79,8 +79,9 @@ for p in [root/'index.html',root/'en/index.html']:
  assert 'https://github.com/danielcodemoz/speeddisc"' in homepage
  assert ('Código SpeedDisc aberto (Licença MIT)' in homepage and 'O código SpeedDisc está no GitHub' in homepage and 'bibliotecas e activos de terceiros' in homepage) if pt else ('SpeedDisc source is open (MIT License)' in homepage)
  assert 'apoiar.js' in homepage and 'data-apoiar-open' in homepage
- if pt:
-  assert 'win-guide.js' in homepage and 'Content-Security-Policy' in homepage
+ assert parsed[p].assets.count('/win-guide.js?v=2')==1
+ assert parsed[p].assets.count('/win-guide.css?v=1')==1
+ assert 'Content-Security-Policy' in homepage
 for filename, expected in json.loads((root/'_source/legacy-sha256.json').read_text(encoding="utf-8")).items():
  assert hashlib.sha256((root/filename).read_bytes()).hexdigest()==expected,filename
 commands=[json.loads(value) for value in re.findall(r'\bcmd:\s*("(?:\\.|[^"\\])*")',(root/'comandos.js').read_text(encoding="utf-8"))]
