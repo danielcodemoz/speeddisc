@@ -59,7 +59,7 @@ if linux_asset is not None:
 for p in [root/'index.html',root/'en/index.html']:
  for alias in ['fazer','pacotes','correr','smartscreen','limites','obter','kits','main']:
   assert alias in parsed[p].ids,alias
- assert parsed[p].platforms=={'windows':win_gui,'linux':linux_asset or '#linux-edition'}
+ assert parsed[p].platforms=={'windows':win_gui,'linux':'#linux-edition'}
  assert parsed[p].console_downloads==['https://github.com/danielcodemoz/speeddisc/releases/download/v0.4.0/SpeedDisc.exe']
  assert 'linux-edition' in parsed[p].ids
  homepage=p.read_text(encoding='utf-8')
@@ -67,12 +67,12 @@ for p in [root/'index.html',root/'en/index.html']:
  for asset in ('speeddisc','commands'):
   assert f"/assets/{asset}-033-{'pt' if pt else 'en'}.webp" in homepage
  assert 'speeddisc-console.png' not in homepage and '500%' in homepage and ('68 comandos' if pt else '68 commands') in homepage
- if linux_asset is None:
-  assert ('Em teste' if pt else 'In testing') in homepage
- else:
-  for disclosure in (('Versão de teste','Só x64','navegador local','não requer sudo') if pt else ('Preview','x64 only','local browser','does not require sudo')):
-   assert disclosure in homepage,disclosure
-  assert '.tar.gz' in homepage
+ assert linux_asset and 'linux-v0.3.3/' in linux_asset
+ for name in ['SpeedDisc-Linux-amd64.deb','SpeedDisc-Linux-x86_64.AppImage','SpeedDisc-Linux-amd64.tar.gz','SHA256SUMS.txt']:
+  assert parsed[p].links.count(linux_asset.rsplit('/',1)[0]+'/'+name)==1
+ assert ('32 comandos Linux' if pt else '32 Linux commands') in homepage
+ assert 'linux-commands-'+('pt' if pt else 'en')+'.webp' in homepage
+ assert 'linux-v0.1.0-preview' not in homepage
  for disclosure in (('Descarregar SpeedDisc 0.3.3','Consola estável v0.4.0','SpeedDisc para Windows','TXT ou PDF','sem assinatura digital','SHA-256') if pt else ('Download SpeedDisc 0.3.3','Stable console v0.4.0','SpeedDisc for Windows','TXT or PDF','Unsigned installer','SHA-256')):
   assert disclosure in homepage,disclosure
  assert 'id="codigo-aberto"' in homepage and 'id="oss-title"' in homepage

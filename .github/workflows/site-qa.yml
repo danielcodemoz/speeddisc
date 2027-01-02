@@ -21,7 +21,7 @@ jobs:
           node _source/test-ui.cjs
           python3 _source/build.py
           git diff --exit-code -- index.html en/index.html
-      - name: Check installer against the public Windows release
+      - name: Check installers against the public Windows and Linux releases
         run: |
           python3 - <<'PY'
           import json, pathlib, re, urllib.request
@@ -35,4 +35,19 @@ jobs:
               asset, = [x for x in release['assets'] if x['browser_download_url']==url]
               assert asset['digest']=='sha256:'+digest and asset['state']=='uploaded'
               print(path,tag,asset['size'],digest)
+          with urllib.request.urlopen('https://api.github.com/repos/danielcodemoz/speeddisc/releases/tags/linux-v0.3.3',timeout=20) as response:
+              linux = json.load(response)
+          assert not linux['draft'] and not linux['prerelease']
+          checks = {
+              'SHA256SUMS.txt': 'sha256:060a79b2b3bb5600989f0748aa4b8beebbb1958fa4ab7744595ff2c0311713e3',
+              'SpeedDisc-Linux-amd64.deb': 'sha256:5fc05f66a1e7ef999ee1ed276014c59fed717d2873561efab821c66ef002430f',
+              'SpeedDisc-Linux-amd64.tar.gz': 'sha256:68bec0f5785e35fb9df61322d1e11b63dbebfbf01d7d5ed286fa8cca1737e59b',
+              'SpeedDisc-Linux-x86_64.AppImage': 'sha256:b963f5cf232a26ecfcb3c9ca1bac78f909666b6c9ff4b960d86b2e0abe218e2f',
+          }
+          for name,expected in checks.items():
+              asset, = [x for x in linux['assets'] if x['name']==name]
+              assert asset['state']=='uploaded' and asset['digest']==expected
+              for path in ['site/index.html','site/en/index.html']:
+                  assert asset['browser_download_url'] in pathlib.Path(path).read_text(encoding='utf8')
+              print(name,expected)
           PY
