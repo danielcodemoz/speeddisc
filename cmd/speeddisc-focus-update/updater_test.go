@@ -166,19 +166,19 @@ func TestCheckMetadataBounds(t *testing.T) {
 
 func TestSpeedDiscVersionTransition(t *testing.T) {
 	body := bytes.Repeat([]byte("fixture"), 20000)
-	previous := validFixture("0.3.1", body)
-	current := validFixture("0.3.2", body)
-	next := validFixture("0.3.3", body)
-	got, err := choose([]release{previous, current}, "0.3.1")
-	if err != nil || got.Version != "0.3.2" {
+	previous := validFixture("0.3.2", body)
+	current := validFixture("0.3.3", body)
+	next := validFixture("0.3.4", body)
+	got, err := choose([]release{previous, current}, "0.3.2")
+	if err != nil || got.Version != "0.3.3" {
 		t.Fatalf("previous install cannot upgrade: %+v %v", got, err)
 	}
 	got, err = choose([]release{previous, current}, installedDefault)
-	if installedDefault != "0.3.2" || err != nil || got.Version != "" {
+	if installedDefault != "0.3.3" || err != nil || got.Version != "" {
 		t.Fatalf("installed version offered again: %+v %v", got, err)
 	}
 	got, err = choose([]release{previous, current, next}, installedDefault)
-	if err != nil || got.Version != "0.3.3" {
+	if err != nil || got.Version != "0.3.4" {
 		t.Fatalf("next version not offered: %+v %v", got, err)
 	}
 }

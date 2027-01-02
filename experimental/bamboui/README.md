@@ -1,4 +1,4 @@
-# SpeedDisc 0.3.2 — Windows x64
+# SpeedDisc 0.3.3 — Windows x64
 
 SpeedDisc is the single maintenance interface. The existing reviewed Go engine runs as
 a same-user headless child through bounded local NDJSON, never automatically

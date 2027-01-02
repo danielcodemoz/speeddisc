@@ -4,6 +4,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Use a disposable GitHub-hosted runner.' }
 $work = Join-Path $env:RUNNER_TEMP 'sd-focus'
 $src = (Resolve-Path 'experimental/bamboui').Path
+python "$src\generate_commands.py" --check
 $out = "$work\payload"
 $meta = Get-Content "$src\payload-release-0.3.1.json" -Raw | ConvertFrom-Json
 New-Item -ItemType Directory $work | Out-Null
@@ -20,10 +21,10 @@ function Invoke-CheckedProcess($file,$arguments) {
 Get-VerifiedFile 'https://github.com/Scrakk-Team/bamboui/releases/download/v0.0.2/bambooui-windows-x64-v0.0.2.zip' "$work\sdk.zip" '26aa99f668497c1d14546ed54bb65925bc3901f4523535cc271c1d03fbad3451'
 Expand-Archive "$work\sdk.zip" "$work\sdk"
 $sdk = (Get-ChildItem "$work\sdk" -Filter bamboo.lib -Recurse | Select-Object -First 1).Directory.Parent.FullName
-Get-VerifiedFile 'https://github.com/danielcodemoz/speeddisc/releases/download/windows-focus-v0.3.1/SpeedDisc-Setup-Focus.exe' "$work\previous.exe" '7d6ea36ed989b3f267ec173061f7410c59a46a0a1f8fd1264bc0a8aba6281b08'
+Get-VerifiedFile 'https://github.com/danielcodemoz/speeddisc/releases/download/windows-focus-v0.3.2/SpeedDisc-Setup-Focus.exe' "$work\previous.exe" 'c32245684187f636c3698226fba3dd8c21aaee46e641487cac7e9131c617143e'
 $old = "$work\upgrade"
 Invoke-CheckedProcess "$work\previous.exe" "/S /QA /D=$old"
-if ((Get-Content "$old\speeddisc-focus.install" -Raw).Trim() -ne 'SpeedDisc 0.3.1') { throw 'Missing old installation' }
+if ((Get-Content "$old\speeddisc-focus.install" -Raw).Trim() -ne 'SpeedDisc 0.3.2') { throw 'Missing old installation' }
 'keep' | Set-Content "$old\unrelated.txt"
 
 & "$src\build-win.ps1" -Sdk $sdk -Output $out
@@ -39,15 +40,15 @@ foreach ($f in $meta.payload) {
 
 Push-Location $work
 try {
-    foreach ($name in 'focus_launch_test','focus_preview_test','health_test','focus_history_test') {
+    foreach ($name in 'focus_launch_test','focus_preview_test','health_test','cmd_copy_test','focus_history_test') {
         cl.exe /nologo /std:c++20 /EHsc /utf-8 "$src\$name.cpp" /link advapi32.lib user32.lib shell32.lib
         if ($name -ne 'focus_preview_test') { & ".\$name.exe" }
     }
-    $setup = "$work\SpeedDisc-Setup-0.3.2.exe"
+    $setup = "$work\SpeedDisc-Setup-0.3.3.exe"
     & 'C:\Program Files (x86)\NSIS\makensis.exe' /V2 /INPUTCHARSET UTF8 "/DPAYLOAD=$out" "/DOUTPUT=$setup" "$src\setup.nsi"
     foreach ($dir in @("$work\clean",$old)) {
         Invoke-CheckedProcess $setup "/S /QA /D=$dir"
-        if ((Get-Content "$dir\speeddisc-focus.install" -Raw).Trim() -ne 'SpeedDisc 0.3.2') { throw 'Missing version' }
+        if ((Get-Content "$dir\speeddisc-focus.install" -Raw).Trim() -ne 'SpeedDisc 0.3.3') { throw 'Missing version' }
         foreach ($file in Get-ChildItem $out -File -Exclude *.bmp) {
             if ((Get-FileHash "$dir\$($file.Name)").Hash -ne (Get-FileHash $file.FullName).Hash) { throw "Mismatch $file" }
         }
@@ -60,5 +61,5 @@ try {
     }
     New-Item -ItemType Directory "$work\verified" | Out-Null
     Copy-Item $setup "$work\verified"
-    ((Get-FileHash $setup).Hash.ToLowerInvariant() + '  SpeedDisc-Setup-0.3.2.exe') | Set-Content "$work\verified\SHA256SUMS.txt" -Encoding ascii
+    ((Get-FileHash $setup).Hash.ToLowerInvariant() + '  SpeedDisc-Setup-0.3.3.exe') | Set-Content "$work\verified\SHA256SUMS.txt" -Encoding ascii
 } finally { Pop-Location }

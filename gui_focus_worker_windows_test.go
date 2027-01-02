@@ -203,3 +203,34 @@ func TestFocusWorkerKnownCleanedBytes(t *testing.T) {
 		t.Fatal("verified sum must be present")
 	}
 }
+
+func TestFocusPermissionsAcrossCatalogue(t *testing.T) {
+	items := guiItems(LangEN)
+	if len(items) != 19 {
+		t.Fatal(len(items))
+	}
+	seen := map[string]bool{}
+	for _, item := range items {
+		if seen[item.ID] {
+			t.Fatal("Duplicate operation", item.ID)
+		}
+		seen[item.ID] = true
+		read := item.ID == "3" || item.ID == "14" || item.ID == "15" || item.ID == "17"
+		needs := !read && item.ID != "7" && item.ID != "18"
+		for _, lang := range []string{"pt", "en"} {
+			for _, admin := range []bool{false, true} {
+				for _, confirm := range []bool{false, true} {
+					f := focusFixture{admin: admin}
+					f.serve(t, focusRequestRun(item.ID, map[string]any{"lang": lang, "confirmed": confirm}))
+					want := 0
+					if (confirm || read) && (admin || !needs) {
+						want = 1
+					}
+					if f.runs != want {
+						t.Fatalf("operation %s %s admin=%t confirmed=%t got %d want %d", item.ID, lang, admin, confirm, f.runs, want)
+					}
+				}
+			}
+		}
+	}
+}

@@ -81,7 +81,7 @@ func powercfg(args ...string) (string, error) {
 
 func activeSchemeHas(guid string) bool {
 	out, err := powercfg("/getactivescheme")
-	if err != nil && strings.TrimSpace(out) == "" {
+	if err != nil {
 		return false
 	}
 	return strings.Contains(strings.ToLower(out), strings.ToLower(guid))
@@ -95,7 +95,7 @@ func setHighPerformance() (string, error) {
 	out2, err2 := powercfg("/duplicatescheme", highPerformanceGUID)
 	guid := firstGUID(out2)
 	detail := clip(strings.TrimSpace(out+" "+out2), 220)
-	if guid == "" {
+	if err2 != nil || guid == "" {
 		if err2 != nil && detail == "" {
 			return "", err2
 		}
@@ -122,7 +122,7 @@ func createRestorePoint() error {
 		"-NoProfile",
 		"-NonInteractive",
 		"-Command",
-		"Checkpoint-Computer -Description 'SpeedDisc' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop",
+		"Checkpoint-Computer -Description 'SpeedDisc' -RestorePointType 'MODIFY_SETTINGS' -ErrorAction Stop -WarningAction Stop",
 	)
 	if err != nil {
 		detail := clip(strings.TrimSpace(out), 220)

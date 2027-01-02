@@ -14,11 +14,11 @@ InstallDir "$LOCALAPPDATA\Programs\SpeedDisc"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 BrandingText "DanielPro | SpeedDisc"
-VIProductVersion "0.3.2.0"
+VIProductVersion "0.3.3.0"
 VIAddVersionKey /LANG=1033 "ProductName" "SpeedDisc"
 VIAddVersionKey /LANG=1033 "FileDescription" "SpeedDisc Setup"
 VIAddVersionKey /LANG=1033 "CompanyName" "DanielPro"
-VIAddVersionKey /LANG=1033 "FileVersion" "0.3.2"
+VIAddVersionKey /LANG=1033 "FileVersion" "0.3.3"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "DanielPro"
 !define MUI_ICON "${PAYLOAD}\speeddisc.ico"
 !define MUI_UNICON "${PAYLOAD}\speeddisc.ico"
@@ -103,13 +103,13 @@ Section "SpeedDisc (required)" Core
   File "${PAYLOAD}\speeddisc-logo.png"
   File "${PAYLOAD}\speeddisc.ico"
   FileOpen $0 "$INSTDIR\speeddisc-focus.install" w
-  FileWrite $0 "SpeedDisc 0.3.2"
+  FileWrite $0 "SpeedDisc 0.3.3"
   FileClose $0
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   ${If} $Qa == "0"
     WriteRegStr HKCU "Software\DanielPro\SpeedDiscFocus" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayName" "SpeedDisc"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.3.2"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayVersion" "0.3.3"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "Publisher" "DanielPro"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "DisplayIcon" "$INSTDIR\speeddisc.ico"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\SpeedDiscFocus" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
