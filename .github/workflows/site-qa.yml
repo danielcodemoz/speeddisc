@@ -1,0 +1,38 @@
+name: SpeedDisc website
+on:
+  pull_request:
+    paths:
+      - 'site/**'
+      - '.github/workflows/site-qa.yml'
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955
+        with:
+          persist-credentials: false
+      - name: Verify published HTML, assets, command list and UI in both languages
+        working-directory: site
+        run: |
+          python3 _source/test-static.py
+          node _source/test-ui.cjs
+          python3 _source/build.py
+          git diff --exit-code -- index.html en/index.html
+      - name: Check installer against the public Windows release
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, urllib.request
+          for path in ['site/index.html','site/en/index.html']:
+              page = pathlib.Path(path).read_text(encoding='utf8')
+              url,tag = re.search(r'href="(https://github\.com/danielcodemoz/speeddisc/releases/download/(windows-focus-v[0-9.]+)/SpeedDisc-Setup-Focus\.exe)"',page).groups()
+              digest = re.search(r'id="setupHash">([0-9a-f]{64})<',page)[1]
+              with urllib.request.urlopen('https://api.github.com/repos/danielcodemoz/speeddisc/releases/tags/'+tag,timeout=20) as response:
+                  release = json.load(response)
+              assert not release['draft'] and not release['prerelease']
+              asset, = [x for x in release['assets'] if x['browser_download_url']==url]
+              assert asset['digest']=='sha256:'+digest and asset['state']=='uploaded'
+              print(path,tag,asset['size'],digest)
+          PY
