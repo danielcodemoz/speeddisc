@@ -1,0 +1,69 @@
+name: Verify and publish SpeedDisc Windows 0.3.3
+on:
+  pull_request:
+    paths: ['.github/workflows/publish-focus-033.yml']
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-focus-033.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the exact tested Windows package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53231201341" | jq -e '.head_sha == "79433e9396b4f39471f5ac926d0966127dd79ca2" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18438546012/zip" > verified.zip
+          echo '5af7f3084586ad9c4b1f74e548c20d7c40ff055134dfd3dd7cab7f6b67ff9e84  verified.zip' | sha256sum -c -
+          unzip -p verified.zip SpeedDisc-Setup-0.3.3.exe > SpeedDisc-Setup-Focus.exe
+          expected=$(unzip -p verified.zip SHA256SUMS.txt | tr -d '\r' | awk '$2=="SpeedDisc-Setup-0.3.3.exe"{print $1}')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          echo "$expected  SpeedDisc-Setup-Focus.exe" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          stat -c 'Installer bytes %s' SpeedDisc-Setup-Focus.exe
+          file SpeedDisc-Setup-Focus.exe | grep 'PE32'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: checked-focus-033
+          path: |
+            SHA256SUMS.txt
+            SpeedDisc-Setup-Focus.exe
+          retention-days: 2
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'danielcodemoz/speeddisc'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the reviewed package without replacing the console release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name checked-focus-033
+          sha256sum -c SHA256SUMS.txt
+          cat > notes.md <<'NOTES'
+          **SpeedDisc 0.3.3 para Windows x64**
+
+          Controlos maiores e escala manual de 60% a 500% em Definições. Use Ctrl + e Ctrl − para ajustar ou Ctrl 0 para repor 100%. A nova biblioteca permite pesquisar e copiar 68 comandos do Windows, com descrições e avisos. Copiar não executa o comando. Melhorámos a detecção de erros no plano de energia e nos pontos de restauro.
+
+          A medição é uma estimativa. Não apaga ficheiros. Para aplicar alterações, revê o pacote e confirma a operação. O Windows pode pedir autorização. Fecha o SpeedDisc antes de actualizar.
+
+          Instalador sem assinatura digital. Confirma a origem e o SHA-256 e respeita as protecções do Windows. Testes automatizados de instalação, actualização e desinstalação em modo isolado. Os pedidos interactivos de administrador e as reparações reais não foram validados integralmente.
+
+          **English** — Larger controls, manual zoom from 60% to 500%, keyboard shortcuts and a searchable library of 68 commands. Copying does not run a command. Better handling of power plan and restore point errors. Changes still require confirmation. Close SpeedDisc before updating. Unsigned installer. Verify the SHA-256 and follow Windows security warnings. Interactive elevation and real repairs were not fully tested.
+          NOTES
+          echo >> notes.md
+          cat SHA256SUMS.txt >> notes.md
+          gh release create windows-focus-v0.3.3 SpeedDisc-Setup-Focus.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target ec441140899c7c6e6e16ccffc2e0a606d851cbfc --latest=false --title "SpeedDisc 0.3.3 · Windows x64" --notes-file notes.md
